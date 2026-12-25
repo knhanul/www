@@ -1,0 +1,251 @@
+import type { Session } from "../auth/sessions.ts";
+import { PERM_LABEL } from "../auth/permissions.ts";
+import { itemPath, KIND, type Kind, type Release } from "../content/catalog.ts";
+import type { BlockKey, HomeData } from "../content/home.ts";
+import { PAGE_SIZE } from "../content/posts.ts";
+import type { Row } from "../db.ts";
+import { html, type Html } from "../lib/html.ts";
+import { excerpt, renderMarkdown } from "../lib/markdown.ts";
+import { fileSize, kstDate } from "../lib/text.ts";
+import { TAGLINE, type View } from "./layout.ts";
+
+export const postPath = (p: Row): string => `/stories/${encodeURIComponent(p.slug)}`;
+const summaryOf = (p: Row, max?: number): string => p.summary || excerpt(p.body, max);
+const wrap = (body: Html, cls = "") => html`<div class="wrap page ${cls}">${body}</div>`;
+const head = (title: string, lead = "") => html`<header class="page-head"><h1>${title}</h1>${lead && html`<p>${lead}</p>`}</header>`;
+const empty = (text: string) => html`<p class="empty">${text}</p>`;
+const time = (d: Date) => html`<time datetime="${new Date(d).toISOString()}">${kstDate(d)}</time>`;
+
+export function messagePage(title: string, text: string, action?: { href: string; label: string }): View {
+  return { title, body: wrap(html`<div class="message"><h1>${title}</h1><p>${text}</p>${action && html`<a class="btn primary" href="${action.href}">${action.label}</a>`}</div>`) };
+}
+
+const cover = (p: Row, eager = false) =>
+  p.cover_id && html`<img class="cover" src="/media/${p.cover_id}" alt="" width="${p.cover_w}" height="${p.cover_h}" ${eager ? html`fetchpriority="high"` : html`loading="lazy"`}>`;
+const meta = (p: Row) => html`<p class="meta">${p.category && html`<span class="cat">${p.category}</span>`}${p.published_at && time(p.published_at)}</p>`;
+
+/** 글 목록의 한 줄 */
+const storyRow = (p: Row) => html`<li><a class="story${p.cover_id ? "" : " no-cover"}" href="${postPath(p)}">
+  <div><h3>${p.title}</h3><p class="sum">${summaryOf(p)}</p>${meta(p)}</div>${cover(p)}</a></li>`;
+const storyList = (posts: Row[]) => html`<ul class="stories">${posts.map(storyRow)}</ul>`;
+
+export const itemIcon = (i: Row, size = 48): Html => {
+  const src = i.icon_id ? `/media/${i.icon_id}` : i.icon_path || "/assets/brand/nuni_icon.svg";
+  return html`<img class="item-icon" src="${src}" alt="" width="${size}" height="${size}" loading="lazy">`;
+};
+const itemRow = (i: Row) => html`<li><a class="item" href="${itemPath(i)}">${itemIcon(i)}<div><h3>${i.name}</h3><p>${i.tagline}</p>
+  ${i.release_version && html`<p class="meta">버전 ${i.release_version} · ${i.os}</p>`}</div></a></li>`;
+const itemList = (items: Row[]) => html`<ul class="items">${items.map(itemRow)}</ul>`;
+
+const section = (title: string, more: string, body: Html) =>
+  html`<section class="block"><header class="block-head"><h2>${title}</h2>${more && html`<a href="${more}">모두 보기</a>`}</header>${body}</section>`;
+
+// ---------- 홈 ----------
+export function homePage(d: HomeData): View {
+  const [main, ...subs] = d.featured;
+  // 자료가 없는 블록은 접는다
+  const blocks: Record<BlockKey, Html | false | undefined> = {
+    featured:
+      main &&
+      html`<section class="lead${main.cover_id ? "" : " no-cover"}${subs.length ? "" : " alone"}" aria-label="추천 글">
+        <a class="lead-main" href="${postPath(main)}">${cover(main, true)}<div><h2>${main.title}</h2><p class="sum">${summaryOf(main)}</p>${meta(main)}</div></a>
+        ${subs.length > 0 && html`<ul class="lead-subs">${subs.map((p) => html`<li><a href="${postPath(p)}">${cover(p)}<div><h3>${p.title}</h3>${!p.cover_id && html`<p class="sum">${summaryOf(p, 80)}</p>`}${meta(p)}</div></a></li>`)}</ul>`}
+      </section>`,
+    latest: d.latest.length > 0 && section("최신 이야기", "/stories", storyList(d.latest)),
+    today: d.today.length > 0 && section("오늘의 날씨와 시장", "", itemList(d.today)),
+    series:
+      d.series.length > 0 &&
+      section("연재 시리즈", "/series", html`<div class="series-grid">${d.series.map(
+        (s) => html`<article><h3><a href="/series/${encodeURIComponent(s.slug)}">${s.title}</a></h3><p class="meta">${s.n}편</p>
+          <ol>${s.posts.map((p) => html`<li><a href="${postPath(p)}">${p.title}</a></li>`)}</ol></article>`,
+      )}</div>`),
+    services: d.services.length > 0 && section("서비스", "/services", itemList(d.services)),
+    downloads: d.downloads.length > 0 && section("다운로드", "/downloads", itemList(d.downloads)),
+    community: false, // 회원 글은 05단계에서 채운다
+  };
+  const shown = d.order.map((k) => blocks[k]).filter(Boolean);
+  return {
+    title: "누니",
+    canonical: "/",
+    body: html`<div class="wrap home"><h1 class="sr">누니 · ${TAGLINE}</h1>${shown.length ? shown : empty("곧 첫 이야기를 올리겠습니다.")}</div>`,
+  };
+}
+
+// ---------- 이야기 ----------
+function pager(base: string, params: Record<string, string>, page: number, total: number): Html | false {
+  const pages = Math.ceil(total / PAGE_SIZE);
+  if (pages <= 1) return false;
+  const link = (n: number) => `${base}?${new URLSearchParams({ ...params, page: String(n) })}`;
+  return html`<nav class="pager" aria-label="페이지">${page > 1 ? html`<a rel="prev" href="${link(page - 1)}">이전</a>` : html`<span></span>`}
+    <span>${page} / ${pages}</span>${page < pages ? html`<a rel="next" href="${link(page + 1)}">다음</a>` : html`<span></span>`}</nav>`;
+}
+
+export function storiesPage(o: { posts: Row[]; total: number; page: number; categories: Row[]; category?: Row; tag?: string }): View {
+  const params: Record<string, string> = { ...(o.category ? { category: o.category.slug } : {}), ...(o.tag ? { tag: o.tag } : {}) };
+  const title = o.tag ? `#${o.tag}` : (o.category?.name ?? "이야기");
+  const qs = new URLSearchParams({ ...params, ...(o.page > 1 ? { page: String(o.page) } : {}) }).toString();
+  return {
+    title,
+    canonical: `/stories${qs ? `?${qs}` : ""}`,
+    body: wrap(html`${head(title)}
+      <nav class="chips" aria-label="분류"><a href="/stories"${!o.category && !o.tag && html` aria-current="page"`}>전체</a>${o.categories.map(
+        (c) => html`<a href="/stories?category=${encodeURIComponent(c.slug)}"${c.id === o.category?.id && html` aria-current="page"`}>${c.name}</a>`,
+      )}</nav>
+      ${o.posts.length ? storyList(o.posts) : empty("아직 올린 글이 없습니다.")}${pager("/stories", params, o.page, o.total)}`),
+  };
+}
+
+export function searchPage(o: { q: string; posts: Row[]; items: Row[]; total: number; page: number }): View {
+  const found = o.posts.length + o.items.length > 0;
+  return {
+    title: o.q ? `‘${o.q}’ 검색` : "검색",
+    body: wrap(html`${head("검색")}
+      <form class="search" action="/search" role="search"><input type="search" name="q" value="${o.q}" aria-label="검색어" placeholder="글, 서비스, 프로그램" maxlength="100" ${!o.q && html`autofocus`}><button class="btn primary">검색</button></form>
+      ${o.q && !found && empty(`‘${o.q}’에 맞는 결과가 없습니다. 다른 낱말로 찾아보세요.`)}
+      ${o.items.length > 0 && html`<section class="block"><h2>서비스와 다운로드</h2>${itemList(o.items)}</section>`}
+      ${o.posts.length > 0 && html`<section class="block"><h2>이야기 ${o.total}</h2>${storyList(o.posts)}</section>`}
+      ${pager("/search", { q: o.q }, o.page, o.total)}`),
+  };
+}
+
+export function storyPage(o: { post: Row; items: Row[]; series: Row | null; seriesPosts: Row[]; next: Row | null; preview?: Html }): View {
+  const p = o.post;
+  const at = o.seriesPosts.findIndex((x) => x.id === p.id);
+  const prevPart = at > 0 ? o.seriesPosts[at - 1] : undefined;
+  const nextPart = at >= 0 ? o.seriesPosts[at + 1] : undefined;
+  const published = p.published_at ?? new Date();
+  return {
+    title: p.title,
+    description: summaryOf(p, 150),
+    canonical: o.preview ? undefined : postPath(p),
+    ogImage: p.cover_id ? `/media/${p.cover_id}/og.jpg` : undefined,
+    article: o.preview ? undefined : { publishedAt: published, updatedAt: p.updated_at, author: p.author_name },
+    body: html`${o.preview}<article class="wrap article">
+      <header>${p.category && html`<a class="cat" href="/stories?category=${encodeURIComponent(p.category_slug)}">${p.category}</a>`}
+        <h1>${p.title}</h1><p class="meta"><span>${p.author_name}</span>${time(published)}</p></header>
+      ${cover(p, true)}
+      ${
+        o.series &&
+        o.seriesPosts.length > 0 &&
+        html`<details class="toc"><summary><span>${o.series.title}</span> ${at >= 0 && html`<span class="meta">${at + 1} / ${o.seriesPosts.length}편</span>`}</summary>
+        <ol>${o.seriesPosts.map((x) => html`<li>${x.id === p.id ? html`<strong aria-current="page">${x.title}</strong>` : html`<a href="${postPath(x)}">${x.title}</a>`}</li>`)}</ol></details>`
+      }
+      <div class="prose">${renderMarkdown(p.body)}</div>
+      ${p.tags.length > 0 && html`<p class="tags">${p.tags.map((t: string) => html`<a href="/stories?tag=${encodeURIComponent(t)}">#${t}</a>`)}</p>`}
+      ${o.items.length > 0 && html`<section class="related"><h2>이 글에 나온 서비스와 프로그램</h2>${itemList(o.items)}</section>`}
+      ${
+        prevPart || nextPart
+          ? html`<nav class="around" aria-label="시리즈 이동">${prevPart ? html`<a rel="prev" href="${postPath(prevPart)}"><small>이전 편</small>${prevPart.title}</a>` : html`<span></span>`}${nextPart && html`<a rel="next" href="${postPath(nextPart)}"><small>다음 편</small>${nextPart.title}</a>`}</nav>`
+          : o.next && html`<nav class="around" aria-label="다음 글"><span></span><a href="${postPath(o.next)}"><small>다음 글</small>${o.next.title}</a></nav>`
+      }
+    </article>`,
+  };
+}
+
+export function seriesListPage(series: Row[]): View {
+  return {
+    title: "시리즈",
+    canonical: "/series",
+    body: wrap(html`${head("시리즈", "한 주제를 여러 편으로 이어 쓴 글입니다.")}
+      ${series.length ? html`<ul class="series-list">${series.map((s) => html`<li><a href="/series/${encodeURIComponent(s.slug)}"><h2>${s.title}</h2><p class="sum">${s.description}</p><p class="meta">${s.n}편 · 최근 글 ${time(s.last_at)}</p></a></li>`)}</ul>` : empty("아직 연재하는 시리즈가 없습니다.")}`),
+  };
+}
+
+export function seriesPage(s: Row, posts: Row[]): View {
+  return {
+    title: s.title,
+    description: s.description,
+    canonical: `/series/${encodeURIComponent(s.slug)}`,
+    body: wrap(html`${head(s.title, s.description)}<ol class="parts">${posts.map((p) => html`<li><a href="${postPath(p)}"><h2>${p.title}</h2>${time(p.published_at)}</a></li>`)}</ol>`),
+  };
+}
+
+// ---------- 서비스·다운로드 ----------
+export function itemsPage(kind: Kind, items: Row[]): View {
+  const lead = kind === "service" ? "누니가 직접 만들어 운영하는 웹 서비스입니다." : "내 컴퓨터에 설치해서 쓰는 프로그램입니다.";
+  return { title: KIND[kind].label, canonical: KIND[kind].path, body: wrap(html`${head(KIND[kind].label, lead)}${items.length ? itemList(items) : empty("준비 중입니다.")}`) };
+}
+
+function installGuide(i: Row): Html | false {
+  if (i.pwa_support !== "yes") return false;
+  const url = i.install_url || i.public_url;
+  return html`<section id="install"><h2>앱처럼 설치하기</h2>
+    <p>설치는 ${i.name} 화면에서 합니다. 먼저 <a href="${url}">${i.name}</a>를 연 다음 아래 순서를 따라 하세요. 설치하지 않아도 브라우저에서 그대로 쓸 수 있습니다.</p>
+    <div class="guide"><div><h3>Android</h3><ol><li>Chrome으로 서비스를 엽니다.</li><li>오른쪽 위 메뉴(⋮)를 누릅니다.</li><li><b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누릅니다.</li></ol></div>
+    <div><h3>iPhone</h3><ol><li>Safari로 서비스를 엽니다.</li><li><b>공유</b> 버튼을 누릅니다.</li><li><b>홈 화면에 추가</b>를 누릅니다.</li><li><b>웹 앱으로 열기</b>를 켜고 <b>추가</b>를 누릅니다.</li></ol></div></div></section>`;
+}
+
+const releaseFiles = (r: Release) => html`<ul class="files">${r.files.map(
+  (f) => html`<li><a class="btn primary" href="/downloads/file/${f.id}" rel="nofollow">${f.filename} 받기</a><p class="meta">${fileSize(f.size)}</p>
+    <details><summary>파일 검증값(SHA-256)</summary><code>${f.sha256}</code></details></li>`,
+)}</ul>`;
+
+export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: Release[]; preview?: Html }): View {
+  const i = o.item;
+  const service = i.kind === "service";
+  const current = o.releases.find((r) => r.id === i.current_release_id);
+  const older = o.releases.filter((r) => r !== current);
+  const facts: [string, unknown][] = service
+    ? [
+        ["모바일", { yes: "지원", no: "PC 화면 권장", unknown: null }[i.mobile_support as "yes"]],
+        ["앱 설치", i.pwa_support === "yes" && html`<a href="#install">설치 안내</a>`],
+        ["이용 안내", i.access_note],
+      ]
+    : [
+        ["운영체제", i.os],
+        ["버전", current?.version],
+        ["배포일", current && kstDate(`${current.released_on}T00:00:00+09:00`)],
+        ["이용 안내", i.access_note],
+      ];
+  return {
+    title: i.name,
+    description: i.tagline,
+    canonical: o.preview ? undefined : itemPath(i),
+    body: html`${o.preview}<div class="wrap page item-page">
+      <header class="item-head">${itemIcon(i, 80)}<div><h1>${i.name}</h1><p>${i.tagline}</p>
+        ${service && i.public_url && html`<a class="btn primary" href="${i.public_url}">바로 열기</a>`}</div></header>
+      ${facts.some(([, v]) => v) && html`<dl class="facts">${facts.filter(([, v]) => v).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`}
+      ${!service && html`<section id="get"><h2>다운로드</h2>${current ? releaseFiles(current) : html`<p class="notice">지금 받을 수 있는 설치 파일이 없습니다. 준비되면 이 자리에 올립니다.</p>`}</section>`}
+      ${o.shots.length > 0 && html`<div class="shots">${o.shots.map((s) => html`<img src="/media/${s.id}" alt="${s.alt}" width="${s.width}" height="${s.height}" loading="lazy">`)}</div>`}
+      ${i.description && html`<div class="prose">${renderMarkdown(i.description)}</div>`}
+      ${service && installGuide(i)}
+      ${i.install_guide && html`<section><h2>설치 방법</h2><div class="prose">${renderMarkdown(i.install_guide)}</div></section>`}
+      ${current?.changelog && html`<section><h2>${current.version}에서 달라진 점</h2><div class="prose">${renderMarkdown(current.changelog)}</div></section>`}
+      ${older.length > 0 && html`<section><h2>다른 버전</h2>${older.map((r) => html`<details class="older"><summary>${r.version} <span class="meta">${kstDate(`${r.released_on}T00:00:00+09:00`)}</span></summary>${r.changelog && html`<div class="prose">${renderMarkdown(r.changelog)}</div>`}${releaseFiles(r)}</details>`)}</section>`}
+      ${i.terms && html`<section><h2>사용 조건</h2><div class="prose">${renderMarkdown(i.terms)}</div></section>`}
+      ${o.posts.length > 0 && html`<section><h2>관련 이야기</h2>${storyList(o.posts)}</section>`}
+      ${i.contact_url && html`<p class="contact"><a href="${i.contact_url}" rel="noopener">문의하기</a></p>`}
+    </div>`,
+  };
+}
+
+// ---------- 그 밖의 화면 ----------
+export function togetherPage(s: Session | null, loginOn: boolean): View {
+  return {
+    title: "함께하기",
+    canonical: "/together",
+    body: wrap(html`${head("함께하기", "써 본 이야기, 궁금한 점, 고칠 점을 나누는 곳입니다.")}
+      <div class="prose"><p>글과 댓글을 직접 남기는 기능은 아직 준비하고 있습니다. 그동안 오류나 개선 의견은 <a href="https://github.com/knhanul" rel="noopener">GitHub</a>의 각 프로그램 저장소에 남겨 주세요.</p>
+      ${!s && loginOn && html`<p>누니 ID가 있으면 <a href="/auth/nuni/login?next=/together" rel="nofollow">미리 로그인</a>해 볼 수 있습니다. 글을 읽고 프로그램을 받는 데는 로그인이 필요 없습니다.</p>`}</div>`),
+  };
+}
+
+export function aboutPage(): View {
+  return {
+    title: "누니 소개",
+    canonical: "/about",
+    body: wrap(html`${head("누니 소개")}<div class="prose">
+      <p>누니는 필요한 도구를 직접 만들고, 만들면서 겪은 일과 쓰는 방법을 글로 남기는 개인 포탈입니다.</p>
+      <p><a href="/stories">이야기</a>에서 글을 읽고, <a href="/services">서비스</a>는 브라우저에서 바로 열고, <a href="/downloads">다운로드</a>에서 Windows 프로그램을 살펴볼 수 있습니다.</p>
+      <h2 id="contact">문의</h2><p><a href="https://github.com/knhanul" rel="noopener">github.com/knhanul</a>의 각 프로그램 저장소에 남겨 주세요.</p></div>`),
+  };
+}
+
+export function mePage(s: Session, issuer: string): View {
+  return {
+    title: "내 계정",
+    body: wrap(html`${head(s.nickname || "내 계정")}<dl class="facts"><div><dt>로그인</dt><dd>누니 ID</dd></div>
+      <div><dt>포탈 권한</dt><dd>${s.perms.length ? s.perms.map((p) => PERM_LABEL[p]).join(", ") : "회원"}</dd></div></dl>
+      <p class="actions"><a class="btn" href="${issuer}/me">누니 ID에서 계정 관리</a></p>`),
+  };
+}
