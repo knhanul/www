@@ -43,6 +43,13 @@ const ITEMS: ItemSeed[] = [
     name: "이야기가 있는 스톡",
     tagline: "국내 주식을 살펴보고 공부하는 개인용 서비스",
     description: "장중 흐름을 관찰하고 모의로 검증하는 서비스입니다. 실제 주문이나 자동 매매 기능은 없습니다.",
+    // 시세에서 나온 요약은 공개할 수 없어, 시세 없이 읽을 수 있는 관찰 방법만 적는다
+    highlights: [
+      "장 초반 고가를 넘는 순간 | 첫 5분 동안의 가장 높은 가격을 평소 2배가 넘는 거래와 함께 넘는지 봅니다. 거래가 늘지 않았다면 신호로 보지 않습니다.",
+      "쉬었다가 다시 오르는 눌림목 | 3% 넘게 오른 뒤 거래가 줄며 쉬었다가 다시 오르는지 순서대로 확인합니다. 고점보다 4% 내려오면 무효로 봅니다.",
+      "그날의 평균 가격, VWAP | 하루 동안 거래된 평균 가격을 아래에서 위로 넘는 때를 찾습니다. 줄곧 그 위에 있었다면 돌파가 아닙니다.",
+      "고점 돌파에 실패한 모습 | 전날 고가를 넘었다가 10분 안에 다시 내려오는 흐름을 관찰합니다.",
+    ].map((l) => `${l} |  | 설명용 조건이며 투자 권유가 아닙니다`).join("\n"),
     public_url: "https://stock.nuni.co.kr/",
     access_note: "누니 ID 로그인 후, 허용된 계정만 이용할 수 있습니다.",
     published: true,
@@ -159,6 +166,10 @@ export async function seed(pool: pg.Pool, log: (m: string) => void = () => {}) {
       );
     }
     n += await once(c, "retire:dev-news", () => c.query(`UPDATE posts SET status = 'hidden', version = version + 1 WHERE status = 'published' AND seed_key = ANY($1)`, [OLD_NEWS]));
+    // 이미 있는 스톡 항목에는 대표 콘텐츠만 채운다. 운영자가 적은 것이 있으면 그대로 둔다
+    n += await once(c, "highlights:service:stock", () =>
+      c.query(`UPDATE items SET highlights = $1, updated_at = now() WHERE seed_key = 'service:stock' AND highlights = ''`, [ITEMS.find((i) => i.key === "service:stock")!.highlights]),
+    );
     for (const { key, published: _published, ...cols } of ITEMS.filter((i) => OPENED.includes(i.key))) {
       // 운영자가 이미 고친 항목(version > 1)은 그대로 둔다
       const row = { admin_note: "", ...cols };

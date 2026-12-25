@@ -40,6 +40,23 @@ export const sampleHistory = () => ({
   ],
 });
 
+/** /api/rt/similar 와 같은 모양 */
+export const sampleSimilar = (station: string, name: string, now = Date.now()) => ({
+  ok: true, station: { id: station, name }, day: "today", mode: "partial", date: kstText(now).slice(0, 10), hoursUsed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  top: [{ date: "2012-12-19", score: 0.84, rmse: 0.84 }, { date: "2005-12-30", score: 0.91, rmse: 0.91 }],
+});
+
+/** /api/stats/highlights 와 같은 모양 */
+export const sampleQuestions = (station: string) => ({
+  ok: true, station: { station_id: station },
+  cards: [
+    { id: "warmer", q: "예전보다 더워졌을까?", delta: { available: true }, text: "1990년대와 견준 문장", deltaLong: { available: true }, textLong: "최근 2016~2025년 평균(13.7℃)이 1970~1979년 평균(11.9℃)보다 +1.7℃ 높습니다." },
+    { id: "heat", q: "여름 폭염일은 늘었을까?", delta: { available: true }, text: "최근 2016~2025년 평균(17.6일)이 1990~1999년 평균(8.9일)보다 +8.7일 많습니다.", deltaLong: { available: false }, textLong: "비교할 자료가 부족합니다" },
+    { id: "rainy", q: "비가 더 자주 올까?", delta: { available: false }, text: "비교할 자료가 부족합니다", deltaLong: { available: false }, textLong: "비교할 자료가 부족합니다" },
+    { id: "range", q: "일교차가 커졌을까?", delta: { available: true }, text: "최근 2016~2025년 평균(8.9℃)이 1990~1999년 평균(8.5℃)보다 +0.4℃ 높습니다.", deltaLong: { available: false }, textLong: "" },
+  ],
+});
+
 export async function startFakeWeather(port = 0, host = "127.0.0.1") {
   const fake = {
     url: "",
@@ -53,7 +70,8 @@ export async function startFakeWeather(port = 0, host = "127.0.0.1") {
     if (fake.respond) return fake.respond(req, res);
     const url = new URL(req.url!, "http://x");
     const station = url.searchParams.get("station") ?? "";
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(url.pathname.endsWith("/stories") ? sampleStories(station, station) : url.pathname.endsWith("/date-weather") ? sampleHistory() : sampleNow(station, station)));
+    const answers: Record<string, () => unknown> = { stories: () => sampleStories(station, station), "date-weather": sampleHistory, similar: () => sampleSimilar(station, station), highlights: () => sampleQuestions(station) };
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify((answers[url.pathname.split("/").at(-1)!] ?? (() => sampleNow(station, station)))()));
   });
   await new Promise<void>((r) => server.listen(port, host, r));
   fake.url = `http://${host}:${(server.address() as { port: number }).port}`;

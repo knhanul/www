@@ -1,4 +1,4 @@
-import { itemPath, KIND, type Highlight, type Kind, type Release, type ShowcaseEntry } from "../content/catalog.ts";
+import { itemPath, KIND, MAX_HIGHLIGHTS, type Highlight, type Kind, type Release, type ShowcaseEntry } from "../content/catalog.ts";
 import type { Weather } from "../content/weather.ts";
 import type { BlockKey, HomeData } from "../content/home.ts";
 import { KINDS, type ContributionKind } from "../content/community.ts";
@@ -57,7 +57,7 @@ const highlightList = (list: Highlight[]) => html`<ul class="highlights">${list.
   (h) => html`<li><a href="${h.href}"><h4>${h.title}</h4>${h.text && html`<p>${h.text}</p>`}${h.note && html`<p class="meta">${h.note}</p>`}</a></li>`,
 )}</ul>`;
 const showcaseList = (entries: ShowcaseEntry[]) => html`<div class="showcase">${entries.map(
-  ({ item: i, highlights }) => html`<article><header>${itemIcon(i, 40)}<div><h3><a href="${itemPath(i)}">${i.name}</a></h3><p class="meta">${i.access_note || i.tagline}</p></div></header>${highlightList(highlights)}</article>`,
+  ({ item: i, highlights }) => html`<article${highlights.length > MAX_HIGHLIGHTS && html` class="wide"`}><header>${itemIcon(i, 40)}<div><h3><a href="${itemPath(i)}">${i.name}</a></h3><p class="meta">${i.access_note || i.tagline}</p></div></header>${highlightList(highlights)}${highlights.length > MAX_HIGHLIGHTS && html`<a class="more" href="${itemPath(i)}">${i.name} 콘텐츠 모두 보기</a>`}</article>`,
 )}</div>`;
 
 // ---------- 홈 ----------

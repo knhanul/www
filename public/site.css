@@ -133,6 +133,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .highlights h4 { margin: 0; font-size: 17px; line-height: 1.45; }
 .highlights p { margin-top: 4px; color: #41506f; font-size: 15px; }
 .highlights .meta { color: var(--muted); font-size: 14px; }
+.showcase .wide { grid-column: 1 / -1; }
+.showcase .more { display: none; }
+@media (min-width: 721px) {
+  .wide .highlights { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 48px; overflow: hidden; }
+  .wide .highlights li { margin-top: -1px; border-top: 1px solid var(--line); }
+}
+@media (max-width: 720px) {
+  .wide .highlights li:nth-child(n + 6) { display: none; }
+  .showcase .more { display: block; padding: 14px 0; border-top: 1px solid var(--line); color: var(--blue); font-weight: 600; }
+}
 .highlights a:hover h4, .showcase h3 a:hover { color: var(--blue); }
 .stories + .block { margin-top: 56px; }
 
