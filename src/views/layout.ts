@@ -37,6 +37,7 @@ export const ADMIN_NAV: [string, string, Perm][] = [
   ["/admin/home", "홈 화면", "review"],
   ["/admin/services", "서비스", "release"],
   ["/admin/downloads", "다운로드", "release"],
+  ["/admin/moa", "모아 연결", "write"],
   ["/admin/users", "사용자", "system"],
 ];
 

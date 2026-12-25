@@ -6,25 +6,47 @@ import path from "node:path";
 import { after, describe, it } from "node:test";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { demoSeed } from "../../dev/demo-seed.ts";
+import { startFakeWeather } from "../../dev/fake-weather.ts";
+import { moaSender } from "../../dev/moa-sender.ts";
+import { sampleMemo } from "../../dev/sample-memo.ts";
+import { issueKey } from "../../src/content/moa.ts";
 import { USERS } from "../../dev/fake-nuni-id.ts";
 import { startTestApp } from "../support/harness.ts";
 
 const SHOTS = process.env.SHOTS;
-const t = await startTestApp();
+const weather = await startFakeWeather();
+after(() => weather.close());
+const t = await startTestApp({ env: { WEATHER_API_URL: weather.url } });
 await demoSeed(t.pool, t.ctx.storage);
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 after(() => browser.close());
 const id = async (table: string, slug: string) => (await t.pool.query(`SELECT id FROM ${table} WHERE slug = $1`, [slug])).rows[0].id as string;
 
+// 모아에서 온 글 둘: 하나는 공개, 하나는 파일을 다 받지 못한 초안
+{
+  const b = t.browser();
+  await b.login("writer");
+  const sender = moaSender(t.origin, await issueKey(t.pool, (await t.pool.query(`SELECT id FROM users WHERE nickname = '글쓴이'`)).rows[0].id));
+  const memo = await sampleMemo();
+  await sender.publish(memo, "screen-done", { tags: ["날씨"], cover: memo.files[0]!.id });
+  await t.pool.query(`UPDATE posts SET status = 'published', slug = 'from-moa', published_at = now() - interval '30 days' WHERE title = $1`, [memo.title]);
+  const half = await sampleMemo("파일을 기다리는 글");
+  const { body } = await sender.start(half, "screen-half");
+  await sender.sendFile(body.id, half.files[0]!);
+  await sender.sendFile(body.id, half.files[1]!, Buffer.from("broken"));
+  await t.pool.query(`UPDATE posts SET slug = 'waiting-files' WHERE title = $1`, [half.title]);
+}
+
 const PUBLIC: Record<string, string> = {
   home: "/", stories: "/stories", story: "/stories/play-music-all-day", "story-series": "/stories/skip-header-footer", "story-long": "/stories/long-title-sample",
-  series: "/series/pdf", search: "/search?q=PDF", services: "/services", service: "/services/weather", downloads: "/downloads", download: "/downloads/nunu-player", "download-file": "/downloads/pdf-compare",
+  "story-moa": "/stories/from-moa", series: "/series/pdf", search: "/search?q=PDF", services: "/services", service: "/services/weather", downloads: "/downloads", download: "/downloads/nunu-player", "download-file": "/downloads/pdf-compare",
   together: "/together", "not-found": "/none",
 };
 const ADMIN: Record<string, string> = {
   "admin-home": "/admin", "admin-posts": "/admin/posts", "admin-post": `/admin/posts/${await id("posts", "play-music-all-day")}`, "admin-preview": `/admin/posts/${await id("posts", "draft-sample")}/preview`,
   "admin-series": "/admin/series", "admin-blocks": "/admin/home", "admin-services": "/admin/services", "admin-service": `/admin/items/${await id("items", "pops")}`,
   "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users",
+  "admin-moa": "/admin/moa", "admin-moa-post": `/admin/posts/${await id("posts", "waiting-files")}`, "admin-moa-preview": `/admin/posts/${await id("posts", "waiting-files")}/preview`,
 };
 
 function watch(page: Page): string[] {
@@ -56,6 +78,8 @@ async function check(page: Page, name: string, url: string, width: number) {
       h1: d.querySelectorAll("h1").length,
     };
   });
+  // 다 받지 못한 초안의 미리보기에는 아직 오지 않은 이미지 자리가 하나 있다
+  if (name === "admin-moa-preview") assert.equal(r.broken.splice(0).length, 1);
   assert.deepEqual(r, { over: 0, broken: [], noAlt: 0, h1: 1 }, `${name} ${width}px`);
   if (SHOTS) {
     fs.mkdirSync(SHOTS, { recursive: true });

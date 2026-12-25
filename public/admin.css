@@ -66,6 +66,10 @@
 
 .preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; padding: 14px 18px; background: #fff; border: 1px solid var(--blue); border-radius: var(--radius); }
 .preview-bar a:not(.btn) { color: var(--blue); font-weight: 600; margin-left: 8px; }
+.checks { flex: 1 1 100%; padding: 12px 16px; background: #fff8e8; border-radius: 8px; font-size: 15px; overflow-wrap: anywhere; }
+.checks ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
+.preview-bar .checks a { margin-left: 0; }
+.post-form + .panel { margin-top: 24px; }
 .publish, .publish form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .is-admin main .publish input { width: auto; }
 .is-admin .article, .is-admin .item-page { background: #fff; border-radius: var(--radius); }

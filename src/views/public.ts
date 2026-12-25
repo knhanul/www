@@ -1,12 +1,13 @@
 import type { Session } from "../auth/sessions.ts";
 import { PERM_LABEL } from "../auth/permissions.ts";
 import { itemPath, KIND, type Kind, type Release } from "../content/catalog.ts";
+import type { Weather } from "../content/weather.ts";
 import type { BlockKey, HomeData } from "../content/home.ts";
 import { PAGE_SIZE } from "../content/posts.ts";
 import type { Row } from "../db.ts";
 import { html, type Html } from "../lib/html.ts";
 import { excerpt, renderMarkdown } from "../lib/markdown.ts";
-import { fileSize, kstDate } from "../lib/text.ts";
+import { fileSize, kst, kstDate } from "../lib/text.ts";
 import { TAGLINE, type View } from "./layout.ts";
 
 export const postPath = (p: Row): string => `/stories/${encodeURIComponent(p.slug)}`;
@@ -35,6 +36,13 @@ export const itemIcon = (i: Row, size = 48): Html => {
 };
 const itemRow = (i: Row) => html`<li><a class="item" href="${itemPath(i)}">${itemIcon(i)}<div><h3>${i.name}</h3><p>${i.tagline}</p>
   ${i.release_version && html`<p class="meta">버전 ${i.release_version} · ${i.os}</p>`}</div></a></li>`;
+const degree = (n: number) => `${n.toFixed(1).replace("-", "−")}°`;
+/** 지금 날씨 요약. 관측과 예보를 섞지 않고, 기준 시각과 출처를 함께 적는다 */
+const weatherRow = (i: Row, w: Weather) => html`<li><a class="item" href="${itemPath(i)}">${itemIcon(i)}<div><h3>${i.name}</h3>
+  <p class="now"><b>${degree(w.temp)}</b> ${w.station}${w.rain && html` · ${w.rain}`}</p>
+  <p>${w.diff !== null && (Math.abs(w.diff) < 0.05 ? "최근 10년 이맘때 평균과 같습니다." : `최근 10년 이맘때 평균보다 ${Math.abs(w.diff).toFixed(1)}° ${w.diff > 0 ? "높습니다" : "낮습니다"}.`)}
+  ${(w.max !== null || w.min !== null) && html`<span class="fcst">오늘 예보 ${[w.min !== null && `최저 ${degree(w.min)}`, w.max !== null && `최고 ${degree(w.max)}`].filter(Boolean).join(", ")}</span>`}</p>
+  <p class="meta"><span>${kst(w.at).slice(11)} 관측</span><span>자료: 기상청 초단기실황·단기예보</span></p></div></a></li>`;
 const itemList = (items: Row[]) => html`<ul class="items">${items.map(itemRow)}</ul>`;
 
 const section = (title: string, more: string, body: Html) =>
@@ -52,7 +60,7 @@ export function homePage(d: HomeData): View {
         ${subs.length > 0 && html`<ul class="lead-subs">${subs.map((p) => html`<li><a href="${postPath(p)}">${cover(p)}<div><h3>${p.title}</h3>${!p.cover_id && html`<p class="sum">${summaryOf(p, 80)}</p>`}${meta(p)}</div></a></li>`)}</ul>`}
       </section>`,
     latest: d.latest.length > 0 && section("최신 이야기", "/stories", storyList(d.latest)),
-    today: d.today.length > 0 && section("오늘의 날씨와 시장", "", itemList(d.today)),
+    today: d.today.length > 0 && section("오늘의 날씨와 시장", "", html`<ul class="items">${d.today.map((i) => (i.slug === "weather" && d.weather ? weatherRow(i, d.weather) : itemRow(i)))}</ul>`),
     series:
       d.series.length > 0 &&
       section("연재 시리즈", "/series", html`<div class="series-grid">${d.series.map(
@@ -108,7 +116,7 @@ export function searchPage(o: { q: string; posts: Row[]; items: Row[]; total: nu
   };
 }
 
-export function storyPage(o: { post: Row; items: Row[]; series: Row | null; seriesPosts: Row[]; next: Row | null; preview?: Html }): View {
+export function storyPage(o: { post: Row; items: Row[]; files: Row[]; series: Row | null; seriesPosts: Row[]; next: Row | null; preview?: Html }): View {
   const p = o.post;
   const at = o.seriesPosts.findIndex((x) => x.id === p.id);
   const prevPart = at > 0 ? o.seriesPosts[at - 1] : undefined;
@@ -131,6 +139,7 @@ export function storyPage(o: { post: Row; items: Row[]; series: Row | null; seri
         <ol>${o.seriesPosts.map((x) => html`<li>${x.id === p.id ? html`<strong aria-current="page">${x.title}</strong>` : html`<a href="${postPath(x)}">${x.title}</a>`}</li>`)}</ol></details>`
       }
       <div class="prose">${renderMarkdown(p.body)}</div>
+      ${o.files.length > 0 && html`<section class="attached"><h2>첨부파일</h2><ul>${o.files.map((f) => html`<li><a href="/files/${f.id}" rel="nofollow">${f.filename}</a> <span class="meta">${fileSize(f.size)}</span></li>`)}</ul></section>`}
       ${p.tags.length > 0 && html`<p class="tags">${p.tags.map((t: string) => html`<a href="/stories?tag=${encodeURIComponent(t)}">#${t}</a>`)}</p>`}
       ${o.items.length > 0 && html`<section class="related"><h2>이 글에 나온 서비스와 프로그램</h2>${itemList(o.items)}</section>`}
       ${

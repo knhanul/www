@@ -110,18 +110,17 @@ async function saveRelations(c: Queryable, id: string, v: PostInput) {
   await c.query(`INSERT INTO asset_refs (asset_id, post_id) SELECT id, $1 FROM assets WHERE id = ANY($2::uuid[])`, [id, [...mediaIds(v.body), ...(v.coverId ? [v.coverId] : [])]]);
 }
 
-export function createPost(pool: pg.Pool, userId: string, v: PostInput): Promise<string> {
-  return tx(pool, async (c) => {
-    const r = await one(
-      c,
-      `INSERT INTO posts (slug, title, summary, body, cover_id, category_id, series_id, series_no, author_id, author_name, allow_comments)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-      [v.slug, v.title, v.summary, v.body, v.coverId, v.categoryId, v.seriesId, v.seriesNo, userId, v.authorName, v.allowComments],
-    );
-    await saveRelations(c, r!.id, v);
-    return r!.id as string;
-  });
+export async function insertPost(c: Queryable, userId: string, v: PostInput): Promise<string> {
+  const r = await one(
+    c,
+    `INSERT INTO posts (slug, title, summary, body, cover_id, category_id, series_id, series_no, author_id, author_name, allow_comments)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [v.slug, v.title, v.summary, v.body, v.coverId, v.categoryId, v.seriesId, v.seriesNo, userId, v.authorName, v.allowComments],
+  );
+  await saveRelations(c, r!.id, v);
+  return r!.id as string;
 }
+export const createPost = (pool: pg.Pool, userId: string, v: PostInput): Promise<string> => tx(pool, (c) => insertPost(c, userId, v));
 
 /** version 이 다르면 다른 곳에서 먼저 저장한 것이므로 덮어쓰지 않는다 */
 export function updatePost(pool: pg.Pool, id: string, version: number, v: PostInput): Promise<void> {

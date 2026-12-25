@@ -38,7 +38,7 @@ export async function startTestApp(o: { login?: boolean; env?: Record<string, st
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "nuni-www-test-"));
   const client = { clientId: "nuni-www-web", clientSecret: "test-secret" };
   const cfg = loadConfig({
-    PORT: String(port), PUBLIC_ORIGIN: origin, DATABASE_URL, DATA_DIR: dataDir, LOG: "0", MAX_RELEASE_MB: "2", NUNI_ID_ISSUER: issuer,
+    PORT: String(port), PUBLIC_ORIGIN: origin, DATABASE_URL, DATA_DIR: dataDir, LOG: "0", WEATHER_API_URL: "off", MAX_RELEASE_MB: "2", NUNI_ID_ISSUER: issuer,
     ...(o.login === false ? {} : { NUNI_ID_CLIENT_ID: client.clientId, NUNI_ID_CLIENT_SECRET: client.clientSecret, SESSION_SECRET: "test-session-secret-0123456789-abcdef" }),
     ...o.env,
   });

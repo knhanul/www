@@ -13,11 +13,14 @@ import { isStaff } from "./auth/permissions.ts";
 import { authRoutes } from "./auth/routes.ts";
 import { loadSession, safeEqual, type Session } from "./auth/sessions.ts";
 import type { Config } from "./config.ts";
+import { sweepImages } from "./content/moa.ts";
+import { createWeather, type WeatherSource } from "./content/weather.ts";
 import { createPool } from "./db.ts";
 import { createStorage, type Storage } from "./lib/storage.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { adminItemRoutes } from "./routes/admin-items.ts";
 import { mediaRoutes } from "./routes/media.ts";
+import { moaRoutes } from "./routes/moa.ts";
 import { publicRoutes } from "./routes/public.ts";
 import { layout, type View } from "./views/layout.ts";
 import { messagePage } from "./views/public.ts";
@@ -32,6 +35,7 @@ export interface Ctx {
   cfg: Config;
   pool: pg.Pool;
   storage: Storage;
+  weather: WeatherSource;
   /** 정적 파일 주소에 내용 해시를 붙인다 */
   asset(p: string): string;
   page(req: FastifyRequest, reply: FastifyReply, view: View): FastifyReply;
@@ -68,6 +72,7 @@ export async function createApp(cfg: Config) {
     cfg,
     pool,
     storage: createStorage(cfg.dataDir),
+    weather: createWeather(cfg.weatherUrl, (m) => app.log.warn(m)),
     asset,
     page: (req, reply, view) => {
       const personal = Boolean(req.session) || view.admin !== undefined;
@@ -109,7 +114,7 @@ export async function createApp(cfg: Config) {
   app.addHook("onRequest", async (req, reply) => {
     // PostgreSQL 이 받지 않는 NUL 이 든 주소는 어디에도 없는 주소다
     if (/%00/.test(req.url.split("?")[0]!)) return ctx.notFound(req, reply);
-    if (req.url.startsWith("/assets/") || req.url === "/healthz") return;
+    if (req.url.startsWith("/assets/") || req.url === "/healthz" || req.routeOptions.config.keyAuth) return;
     req.session = await loadSession(pool, cfg, req);
     // 관리 화면과 관리 API 는 여기서 한 번 막고, 권한별 검사는 각 경로에서 한다
     if (/^\/admin(\/|\?|$)/i.test(req.url)) {
@@ -120,9 +125,9 @@ export async function createApp(cfg: Config) {
       if (!isStaff(req.session)) return ctx.page(req, reply.code(403), messagePage("관리 권한이 없습니다", "이 화면은 운영자만 볼 수 있습니다.", { href: "/", label: "홈으로" }));
     }
   });
-  // 상태를 바꾸는 요청은 모두 같은 출처 + 세션 CSRF 토큰을 확인한다
+  // 상태를 바꾸는 요청은 모두 같은 출처 + 세션 CSRF 토큰을 확인한다. 쿠키를 쓰지 않는 모아 API 만 연결 키로 확인한다
   app.addHook("preHandler", async (req, reply) => {
-    if (req.method === "GET" || req.method === "HEAD" || req.is404) return;
+    if (req.method === "GET" || req.method === "HEAD" || req.is404 || req.routeOptions.config.keyAuth) return;
     if (!req.session) return reply.code(401).send({ error: "login_required" });
     const token = req.headers["x-csrf-token"] ?? (req.body as Record<string, unknown> | undefined)?._csrf;
     if (req.headers.origin !== cfg.publicOrigin || !safeEqual(token, req.session.csrf)) {
@@ -155,8 +160,12 @@ export async function createApp(cfg: Config) {
   mediaRoutes(app, ctx);
   adminRoutes(app, ctx);
   adminItemRoutes(app, ctx);
+  moaRoutes(app, ctx);
 
-  const cleanup = setInterval(() => void pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {}), 6 * 3600_000);
+  const cleanup = setInterval(() => {
+    void pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {});
+    void sweepImages(pool, ctx.storage).catch((e: Error) => app.log.warn(`image sweep failed: ${e.message}`));
+  }, 6 * 3600_000);
   cleanup.unref();
   app.addHook("onClose", async () => {
     clearInterval(cleanup);
