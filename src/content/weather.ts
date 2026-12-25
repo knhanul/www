@@ -47,38 +47,93 @@ export function readWeather(body: any, station: string, now: number): Weather | 
 }
 const isCurrent = (w: Weather, now: number) => now - w.at.getTime() < MAX_AGE_MS && w.at.getTime() < now + 10 * 60_000 && day(w.at.getTime()) === day(now);
 
+/** ‘이야기가 있는 날씨’가 만든 이야기 한 편. 문장은 고치지 않고 그대로 쓴다 */
+export interface WeatherStory {
+  title: string;
+  text: string;
+  /** 관측인지 예보인지와 기준 시각 */
+  note: string;
+}
+
+const line = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
+
+/** 오늘의 이야기. 세 시간이 지났거나 어제 만든 것은 쓰지 않는다 */
+export function readStories(body: any, station: string, now: number): WeatherStory[] | null {
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/.exec(String(body?.now));
+  if (body?.ok !== true || String(body.station?.id) !== station || !m || !Array.isArray(body.stories)) return null;
+  const at = Date.parse(`${m[1]}T${m[2]}:00+09:00`);
+  if (!(now - at < 3 * 3600_000 && at < now + 10 * 60_000) || day(at) !== day(now)) return null;
+  return body.stories.flatMap((s: any) => {
+    const title = line(s?.title, 120);
+    const text = line(s?.text, 500);
+    return title && text ? [{ title, text, note: `${s.kind === "예보" || s.kind === "관측" ? `기상청 ${s.kind}, ` : ""}${m[2]} 기준` }] : [];
+  }).slice(0, 4);
+}
+
+/** 오늘과 같은 날짜의 지난 기록 */
+export function readOnThisDay(body: any, station: string, now: number): WeatherStory[] | null {
+  if (body?.ok === false || !Array.isArray(body?.stories)) return null;
+  const list = body.stories.filter((s: any) => line(s?.text, 500));
+  const s = list.find((x: any) => x.id === "D-extremes") ?? list[0];
+  const [, month, date] = day(now).split("-").map(Number);
+  return s ? [{ title: `${month}월 ${date}일, ${STATIONS[station]}의 지난 날씨`, text: s.text.trim(), note: "기상청 관측, 1970년부터" }] : [];
+}
+
 export type WeatherSource = ReturnType<typeof createWeather>;
 
 export function createWeather(baseUrl: string | null, log: (m: string) => void = () => {}) {
-  const cache = new Map<string, { value: Weather | null; nextAt: number; pending: Promise<void> | null }>();
-
-  async function load(station: string): Promise<Weather | null> {
-    const res = await fetch(`${baseUrl}/api/rt/now?station=${station}`, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return readWeather(await res.json(), station, Date.now());
-  }
-  return {
-    async get(station: string): Promise<Weather | null> {
+  /** 처음 한 번만 잠깐 기다리고, 그 뒤로는 가진 값을 보여 주면서 뒤에서 새로 받는다 */
+  function remember<T>(what: string, path: (station: string) => string, read: (body: any, station: string, now: number) => T | null, refreshMs: number, current: (v: T, now: number, readAt: number) => boolean) {
+    const cache = new Map<string, { value: T | null; readAt: number; nextAt: number; pending: Promise<void> | null }>();
+    async function load(station: string): Promise<T | null> {
+      const res = await fetch(`${baseUrl}${path(station)}`, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return read(await res.json(), station, Date.now());
+    }
+    return async (station: string): Promise<T | null> => {
       if (!baseUrl || !Object.hasOwn(STATIONS, station)) return null;
-      let e = cache.get(station);
-      const first = !e;
-      if (!e) cache.set(station, (e = { value: null, nextAt: 0, pending: null }));
-      const entry = e;
-      if (!entry.pending && Date.now() >= entry.nextAt) {
+      const known = cache.get(station);
+      const entry = known ?? { value: null, readAt: 0, nextAt: 0, pending: null };
+      if (!known) cache.set(station, entry);
+      const usable = () => entry.value !== null && current(entry.value, Date.now(), entry.readAt);
+      // 날짜가 바뀌어 못 쓰게 된 값은 새로고침 시각 전이라도 다시 받는다
+      if (!entry.pending && (Date.now() >= entry.nextAt || (entry.value !== null && !usable()))) {
         entry.pending = load(station)
           .then((v) => {
-            if (v) entry.value = v;
-            entry.nextAt = Date.now() + (v ? REFRESH_MS : RETRY_MS);
+            if (v !== null) Object.assign(entry, { value: v, readAt: Date.now() });
+            else if (!usable()) entry.value = null;
+            entry.nextAt = Date.now() + (v !== null ? refreshMs : RETRY_MS);
           })
           .catch((err: Error) => {
+            if (!usable()) entry.value = null;
             entry.nextAt = Date.now() + RETRY_MS;
-            log(`weather summary failed: ${err.message}`);
+            log(`weather ${what} failed: ${err.message}`);
           })
           .finally(() => (entry.pending = null));
       }
-      // 처음 한 번만 잠깐 기다리고, 그 뒤로는 가진 값을 보여 주면서 뒤에서 새로 받는다
-      if (first && entry.pending) await Promise.race([entry.pending, new Promise((r) => setTimeout(r, FIRST_WAIT_MS))]);
-      return entry.value && isCurrent(entry.value, Date.now()) ? entry.value : null;
+      if (!known && entry.pending) await Promise.race([entry.pending, new Promise((r) => setTimeout(r, FIRST_WAIT_MS))]);
+      return usable() ? entry.value : null;
+    };
+  }
+  const sameDay = (now: number, readAt: number) => day(now) === day(readAt);
+  const get = remember("summary", (id) => `/api/rt/now?station=${id}`, readWeather, REFRESH_MS, isCurrent);
+  const stories = remember("stories", (id) => `/api/rt/stories?station=${id}`, readStories, REFRESH_MS, (_v, now, readAt) => sameDay(now, readAt) && now - readAt < MAX_AGE_MS);
+  const onThisDay = remember(
+    "history",
+    (id) => {
+      const [, m, d] = day(Date.now()).split("-").map(Number);
+      return `/api/stats/date-weather?stn=${id}&cal=solar&m=${m}&d=${d}&period=all&part=daily`;
+    },
+    readOnThisDay,
+    6 * 3600_000,
+    (_v, now, readAt) => sameDay(now, readAt),
+  );
+  return {
+    get,
+    /** 오늘의 이야기와 같은 날짜의 지난 기록. 받지 못한 쪽은 빠진다 */
+    async stories(station: string): Promise<WeatherStory[]> {
+      const [today, past] = await Promise.all([stories(station), onThisDay(station)]);
+      return [...(today ?? []), ...(past ?? [])];
     },
   };
 }

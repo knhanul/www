@@ -52,10 +52,16 @@ const ITEMS: ItemSeed[] = [
     kind: "service",
     slug: "gildam-studio",
     name: "길담 스튜디오",
-    tagline: "길 위의 기록을 지도에서 다루는 도구",
-    description: "",
-    admin_note: "공개 주소를 확인하지 못했습니다. 길담 지도(https://maps.nuni.co.kr/)가 이 서비스인지 확인한 뒤 주소를 넣고 공개하세요.",
-    published: false,
+    tagline: "지도에서 코스를 그리고 GPX 기록을 다듬는 도구",
+    description: "걷기·등산·자전거 코스를 지도에 그리고, 가지고 있는 GPX 기록을 고칩니다. GPX 파일은 브라우저 안에서 읽고 고칩니다. 길 따라 잇기를 쓸 때는 고른 지점의 좌표만 길담 서버로 보냅니다.",
+    highlights: [
+      "새 코스 그리기 | 지도에 지점을 찍으면 걷기·등산·자전거 길을 따라 이어 줍니다. 다 그린 코스는 GPX로 내려받습니다.",
+      "GPX 기록 고치기 | 튀어 나간 점을 옮기거나 지우고, 필요한 구간만 남깁니다. 원본 파일은 바뀌지 않습니다.",
+      "기록 비교 | 여러 번 다녀온 길의 고도와 속도를 한 그래프에서 견주어 봅니다.",
+    ].join("\n"),
+    icon_path: "/assets/brand/services/gildam.svg",
+    public_url: "https://maps.nuni.co.kr/",
+    published: true,
   },
   {
     key: "service:pops",
@@ -64,11 +70,17 @@ const ITEMS: ItemSeed[] = [
     name: "누니 Pops",
     tagline: "좋아하는 팝송을 들으며 가사까지 외우는 앱",
     description: "기분에 맞는 묶음에서 노래를 골라 듣고, 마음에 드는 줄은 반복하고 가려 보며 외웁니다.",
+    highlights: [
+      "크리스마스 | Mariah Carey ‘All I Want for Christmas Is You’, Wham! ‘Last Christmas’",
+      "비 오는 날 창가에서 | Adele ‘Set Fire to the Rain’, Fool's Garden ‘Lemon Tree’, Regina Spektor ‘On the Radio’",
+      "아침을 여는 노래 | Pharrell Williams ‘Happy’, Owl City ‘Good Time’, Coldplay ‘Viva la Vida’",
+      "운전하며 크게 따라 부르기 | Green Day ‘Basket Case’, Avril Lavigne ‘Sk8er Boi’, Maroon 5 ‘Moves Like Jagger’",
+    ].join("\n"),
     icon_path: "/assets/brand/services/pops.svg",
     public_url: "https://pops.nuni.co.kr/",
+    access_note: "누니 ID 로그인이 필요합니다.",
     mobile_support: "yes",
-    admin_note: "저장소 README 에 이 주소가 예시라고 적혀 있습니다. 실제로 열리는지, 앱 설치가 되는지 확인한 뒤 공개하세요.",
-    published: false,
+    published: true,
   },
   {
     key: "service:moa",
@@ -121,53 +133,10 @@ const ITEMS: ItemSeed[] = [
   },
 ];
 
-// 지금 운영 중인 홈페이지의 소식 (이미 공개된 글)
-const NEWS: { key: string; slug: string; date: string; title: string; body: string; item?: string }[] = [
-  {
-    key: "news:weather-open",
-    slug: "weather-hub-open",
-    date: "2026-09-18T09:00+09:00",
-    title: "기상허브를 weather.nuni.co.kr에서 운영하기 시작했습니다",
-    body: "기상청 공식 ASOS 관측 자료를 한 곳에서 수집하고, 업무시스템은 허브의 조회 API만 호출하는 구조입니다.\n\n<https://weather.nuni.co.kr>",
-  },
-  {
-    key: "news:player-open",
-    slug: "player-source-open",
-    date: "2026-09-20T09:00+09:00",
-    title: "nuni player 소스를 공개했습니다",
-    body: "카페·피트니스센터·아파트 커뮤니티 시설에서 로컬 음악/동영상 파일을 끊김 없이 틀어 두기 위한 Windows 프로그램입니다.\n\n<https://github.com/knhanul/nuniplayer>",
-    item: "download:nunu-player",
-  },
-  {
-    key: "news:player-lyrics",
-    slug: "player-lyrics",
-    date: "2026-09-24T09:00+09:00",
-    title: "nuni player에 가사·자막 표시 기능을 추가했습니다",
-    body: "음악과 같은 이름의 LRC 가사, 동영상과 같은 이름의 SRT 자막 파일을 자동으로 인식해 표시합니다. 가사·자막은 사용자가 가진 로컬 파일만 읽습니다.",
-    item: "download:nunu-player",
-  },
-  {
-    key: "news:logo",
-    slug: "nuni-logo",
-    date: "2026-09-26T09:00+09:00",
-    title: "nuni 공식 로고와 앱 아이콘을 공개했습니다",
-    body: "영문·한글 로고와 앱 아이콘을 기본(블루)과 오렌지 두 가지 테마로 정리해 공개했습니다. SVG·PNG와 Windows용 ICO, 44·50·150·300px 규격을 함께 제공합니다.\n\n<https://github.com/knhanul/Logo>",
-  },
-  {
-    key: "news:weather-gaps",
-    slug: "weather-hub-gaps",
-    date: "2026-09-26T10:00+09:00",
-    title: "기상허브에 관측지점별 미적재 현황과 자료수집 화면을 추가했습니다",
-    body: "관측지점별로 저장되지 않은 시각·날짜를 구간으로 보여 주고, 필요한 구간만 골라 수집할 수 있습니다. 조회와 자료수집 메뉴를 나누고, 대시보드에 지점·기간 선택과 기온/강수 그래프, 지점별 상태 카드를 더했습니다.",
-  },
-  {
-    key: "news:weather-rename",
-    slug: "nuni-weather-rename",
-    date: "2026-09-26T11:00+09:00",
-    title: "기상허브가 누니날씨로 이름을 바꾸고 새 디자인을 적용했습니다",
-    body: "weather.nuni.co.kr의 기상데이터 플랫폼 이름을 누니날씨(nuni weather)로 바꿨습니다. nuni 앱 아이콘과 영문·한글 로고를 넣고, 화면 색을 nuni 블루로 새로 맞췄습니다. 주소와 기능, 업무시스템용 API는 그대로입니다.",
-  },
-];
+// 처음 버전이 옮겨 넣었던 개발 소식. 공개 화면에서는 내리고 관리 화면에는 남긴다
+const OLD_NEWS = ["news:weather-open", "news:player-open", "news:player-lyrics", "news:logo", "news:weather-gaps", "news:weather-rename"];
+// 처음에는 주소를 몰라 초안으로 넣었다가, 열리는 것을 확인하고 공개한 서비스
+const OPENED = ["service:gildam-studio", "service:pops"];
 
 async function once(c: Queryable, key: string, fn: () => Promise<unknown>): Promise<number> {
   const r = await c.query(`INSERT INTO seeds (key) VALUES ($1) ON CONFLICT DO NOTHING`, [key]);
@@ -189,15 +158,14 @@ export async function seed(pool: pg.Pool, log: (m: string) => void = () => {}) {
         c.query(`INSERT INTO items (${names.join(", ")}) VALUES (${names.map((_, j) => `$${j + 1}`).join(", ")}) ON CONFLICT DO NOTHING`, Object.values(row)),
       );
     }
-    for (const p of NEWS) {
-      n += await once(c, p.key, async () => {
-        await c.query(
-          `INSERT INTO posts (slug, title, body, category_id, status, published_at, updated_at, seed_key)
-           VALUES ($1, $2, $3, (SELECT id FROM categories WHERE slug = 'news'), 'published', $4, $4, $5) ON CONFLICT DO NOTHING`,
-          [p.slug, p.title, p.body, p.date, p.key],
-        );
-        if (p.item) await c.query(`INSERT INTO post_items (post_id, item_id) SELECT p.id, i.id FROM posts p, items i WHERE p.seed_key = $1 AND i.seed_key = $2`, [p.key, p.item]);
-      });
+    n += await once(c, "retire:dev-news", () => c.query(`UPDATE posts SET status = 'hidden', version = version + 1 WHERE status = 'published' AND seed_key = ANY($1)`, [OLD_NEWS]));
+    for (const { key, published: _published, ...cols } of ITEMS.filter((i) => OPENED.includes(i.key))) {
+      // 운영자가 이미 고친 항목(version > 1)은 그대로 둔다
+      const row = { admin_note: "", ...cols };
+      const names = Object.keys(row);
+      n += await once(c, `open:${key}`, () =>
+        c.query(`UPDATE items SET ${names.map((k, j) => `${k} = $${j + 2}`).join(", ")}, status = 'published', updated_at = now() WHERE seed_key = $1 AND status = 'draft' AND version = 1`, [key, ...Object.values(row)]),
+      );
     }
     return n;
   });

@@ -1,10 +1,11 @@
 // 홈 화면 구성: 블록 순서·노출 여부와 추천 글. 운영자가 바꾼 값은 settings 에 저장한다.
 import { one, type Queryable, type Row } from "../db.ts";
-import { publicItems } from "./catalog.ts";
+import { publicItems, showcase, type ShowcaseEntry } from "./catalog.ts";
 import { DEFAULT_STATION, STATIONS, type Weather, type WeatherSource } from "./weather.ts";
 import { latestPublic, publicByIds, publicSeries, seriesPosts } from "./posts.ts";
 
 export const BLOCKS = {
+  showcase: "서비스 대표 콘텐츠",
   featured: "대표 글과 보조 글",
   latest: "최신 이야기",
   today: "날씨 요약과 스톡 바로가기",
@@ -36,6 +37,7 @@ export const saveHome = (db: Queryable, v: HomeConfig) =>
 
 export interface HomeData {
   order: BlockKey[];
+  showcase: ShowcaseEntry[];
   featured: Row[];
   latest: Row[];
   today: Row[];
@@ -56,17 +58,19 @@ export async function homeData(db: Queryable, weather: WeatherSource): Promise<H
   }
   const latest = on.has("latest") ? await latestPublic(db, 6, featured.map((p) => p.id)) : [];
   const series = on.has("series") ? (await publicSeries(db)).slice(0, 3) : [];
-  const services = on.has("services") || on.has("today") ? await publicItems(db, "service") : [];
+  const services = on.has("services") || on.has("today") || on.has("showcase") ? await publicItems(db, "service") : [];
   const today = on.has("today") ? services.filter((s) => TODAY_SLUGS.includes(s.slug)) : [];
+  const [entries, now] = await Promise.all([on.has("showcase") ? showcase(services, weather, cfg.station) : [], today.some((s) => s.slug === "weather") ? weather.get(cfg.station) : null]);
   return {
     order: cfg.blocks.filter((b) => b.on).map((b) => b.key),
+    showcase: entries,
     featured,
     latest,
     today,
-    weather: today.some((s) => s.slug === "weather") ? await weather.get(cfg.station) : null,
+    weather: now,
     series: await Promise.all(series.map(async (s) => ({ ...s, posts: (await seriesPosts(db, s.id)).slice(0, 4) }))),
     // 같은 서비스를 두 번 보여 주지 않는다
-    services: services.filter((s) => !today.includes(s)),
+    services: on.has("services") ? services.filter((s) => !today.includes(s)) : [],
     downloads: on.has("downloads") ? await publicItems(db, "download") : [],
   };
 }
