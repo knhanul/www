@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import type { Ctx } from "../app.ts";
-import { getItem, itemPath, KIND, publicItems, releasesOf, searchItems, shotsOf, type Kind } from "../content/catalog.ts";
+import { getItem, highlightsOf, itemPath, KIND, publicItems, releasesOf, searchItems, shotsOf, showcase, type Kind } from "../content/catalog.ts";
 import { filesOf } from "../content/files.ts";
-import { homeData } from "../content/home.ts";
+import { homeConfig, homeData } from "../content/home.ts";
 import { getPost, itemsOfPost, latestPublic, listPublic, movedTo, nextToRead, postsOfItem, publicSeries, PUBLIC, seriesPosts } from "../content/posts.ts";
 import { one, rows, type Row } from "../db.ts";
 import { esc, type Html } from "../lib/html.ts";
@@ -25,7 +25,9 @@ export function publicRoutes(app: FastifyInstance, ctx: Ctx) {
     if (wanted && !category) return ctx.notFound(req, reply);
     const tag = text(q.tag, 30) || undefined;
     const page = pageNo(q.page);
-    return ctx.page(req, reply, V.storiesPage({ ...(await listPublic(pool, { category: category?.slug, tag, page })), page, categories: all.filter((c) => c.used), category, tag }));
+    // 거르지 않은 첫 쪽에는 서비스의 콘텐츠도 함께 보여 준다
+    const entries = !category && !tag && page === 1 ? await showcase(await publicItems(pool, "service"), ctx.weather, (await homeConfig(pool)).station) : [];
+    return ctx.page(req, reply, V.storiesPage({ ...(await listPublic(pool, { category: category?.slug, tag, page })), showcase: entries, page, categories: all.filter((c) => c.used), category, tag }));
   });
 
   app.get<{ Params: { slug: string } }>("/stories/:slug", async (req, reply) => {
@@ -57,8 +59,8 @@ export function publicRoutes(app: FastifyInstance, ctx: Ctx) {
     app.get<{ Params: { slug: string } }>(`${KIND[kind].path}/:slug`, async (req, reply) => {
       const item = await getItem(pool, kind, req.params.slug.normalize("NFC"));
       if (item?.status !== "published") return ctx.notFound(req, reply);
-      const [shots, posts, releases] = await Promise.all([shotsOf(pool, item.id), postsOfItem(pool, item.id), releasesOf(pool, item.id, true)]);
-      return ctx.page(req, reply, V.itemPage({ item, shots, posts, releases }));
+      const [shots, posts, releases, highlights] = await Promise.all([shotsOf(pool, item.id), postsOfItem(pool, item.id), releasesOf(pool, item.id, true), homeConfig(pool).then((c) => highlightsOf(item, ctx.weather, c.station))]);
+      return ctx.page(req, reply, V.itemPage({ item, shots, posts, releases, highlights }));
     });
   }
 
@@ -75,7 +77,7 @@ export function publicRoutes(app: FastifyInstance, ctx: Ctx) {
     // 소개가 아직 공개되지 않았을 수 있으므로 임시 이동(302)으로 둔다
     return reply.redirect(item?.status === "published" ? itemPath(item) : "/downloads", 302);
   });
-  app.get("/news", async (_req, reply) => reply.redirect("/stories?category=news", 301));
+  app.get("/news", async (_req, reply) => reply.redirect("/stories", 301));
   app.get("/favicon.ico", async (_req, reply) => reply.header("cache-control", "public, max-age=2592000").sendFile("brand/favicon.ico"));
 
   app.get("/robots.txt", async (_req, reply) =>

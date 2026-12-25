@@ -1,5 +1,7 @@
 // 서비스와 다운로드 프로그램, 배포 버전
 import { one, rows, type Queryable, type Row } from "../db.ts";
+import { httpsUrl } from "../lib/text.ts";
+import type { WeatherSource } from "./weather.ts";
 
 export type Kind = "service" | "download";
 export const KIND = {
@@ -19,12 +21,50 @@ export const publicItems = (db: Queryable, kind: Kind) =>
 
 export const searchItems = (db: Queryable, q: string) => {
   const words = q.split(/\s+/).filter(Boolean).slice(0, 5).map((w) => `%${w.replace(/[\\%_]/g, "\\$&")}%`);
-  return rows(db, `SELECT * FROM items WHERE status = 'published' AND (name || ' ' || tagline || ' ' || description) ILIKE ALL($1::text[]) ORDER BY kind DESC, sort LIMIT 10`, [words]);
+  return rows(db, `SELECT * FROM items WHERE status = 'published' AND (name || ' ' || tagline || ' ' || description || ' ' || highlights) ILIKE ALL($1::text[]) ORDER BY kind DESC, sort LIMIT 10`, [words]);
 };
 
 export const getItem = (db: Queryable, kind: Kind, slug: string) => one(db, `SELECT * FROM items WHERE kind = $1 AND slug = $2`, [kind, slug]);
 export const shotsOf = (db: Queryable, itemId: string) =>
   rows(db, `SELECT s.alt, a.id, a.width, a.height FROM item_shots s JOIN assets a ON a.id = s.asset_id WHERE s.item_id = $1 ORDER BY s.sort`, [itemId]);
+
+export interface Highlight {
+  title: string;
+  text: string;
+  href: string;
+  note?: string;
+}
+export const MAX_HIGHLIGHTS = 6;
+
+/** 한 줄에 하나씩 ‘제목 | 설명 | 주소(선택)’. 주소가 없으면 서비스를 연다. bad 는 https 가 아닌 주소가 든 줄 */
+export function parseHighlights(text: string, fallback: string): { list: Highlight[]; bad: string[] } {
+  const bad: string[] = [];
+  const list = text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [title = "", body = "", url = ""] = l.split("|").map((x) => x.trim());
+    const href = url && httpsUrl(url);
+    if (!title || (url && !href)) bad.push(l);
+    return { title, text: body, href: href || fallback };
+  });
+  return { list, bad };
+}
+
+export interface ShowcaseEntry {
+  item: Row;
+  highlights: Highlight[];
+}
+
+/** 서비스가 실제로 가진 대표 콘텐츠. 날씨는 지금 이야기를 받아 오고, 나머지는 운영자가 적은 것을 쓴다 */
+export async function highlightsOf(item: Row, weather: WeatherSource, station: string): Promise<Highlight[]> {
+  const own = parseHighlights(item.highlights, item.public_url || itemPath(item)).list;
+  if (item.seed_key !== "service:weather" || !item.public_url) return own;
+  const href = new URL(`?tab=story&stn=${station}`, item.public_url).href;
+  return [...(await weather.stories(station)).map((s) => ({ ...s, href })), ...own];
+}
+
+export async function showcase(services: Row[], weather: WeatherSource, station: string): Promise<ShowcaseEntry[]> {
+  const all = await Promise.all(services.map(async (item) => ({ item, highlights: await highlightsOf(item, weather, station) })));
+  return all.filter((e) => e.highlights.length > 0);
+}
 
 export interface Release extends Row {
   files: Row[];
