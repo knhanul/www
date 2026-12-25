@@ -3,14 +3,19 @@
 export const STATIONS: Record<string, string> = { "108": "서울", "112": "인천", "119": "수원", "133": "대전", "143": "대구", "156": "광주", "159": "부산", "184": "제주" };
 export const DEFAULT_STATION = "108";
 
+export interface DayRange {
+  min: number;
+  max: number;
+}
+
 export interface Weather {
   station: string;
   /** 관측 시각 */
   at: Date;
   temp: number;
   rain: string | null;
-  max: number | null;
-  min: number | null;
+  /** 오늘 0~23시의 최저·최고. 지난 시각은 관측, 남은 시각은 예보. 모르면 null */
+  range: DayRange | null;
   /** 최근 10년 같은 시기·같은 시각 평균과의 차이 */
   diff: number | null;
 }
@@ -39,13 +44,24 @@ export function readWeather(body: any, station: string, now: number): Weather | 
     at,
     temp,
     rain: typeof rain === "string" && rain !== "없음" && /^[가-힣/]{1,10}$/.test(rain) ? rain : null,
-    max: number(body.day?.max?.value, -60, 60),
-    min: number(body.day?.min?.value, -60, 60),
+    range: null,
     diff: number(compare?.diff, -60, 60),
   };
   return isCurrent(w, now) ? w : null;
 }
 const isCurrent = (w: Weather, now: number) => now - w.at.getTime() < MAX_AGE_MS && w.at.getTime() < now + 10 * 60_000 && day(w.at.getTime()) === day(now);
+
+/**
+ * 오늘의 시간별 기온에서 최저·최고를 구한다. 서비스의 day.min·day.max 는 새벽과 낮에 발표된 예보라 저녁이면 실제와 어긋난다.
+ * 지난 관측 하나가 빠진 것은 앞뒤 시각이 있으면 넘어가고, 더 비어 있으면 최저·최고를 알 수 없는 것으로 본다.
+ */
+export function readRange(body: any, station: string, now: number): DayRange | null {
+  if (body?.ok !== true || String(body.station?.id) !== station || body.date !== day(now) || !Array.isArray(body.hours) || body.hours.length !== 24) return null;
+  const temps: (number | null)[] = body.hours.map((h: any, i: number) => (h?.hour === i ? number(h.obs, -60, 60) ?? number(h.fcst, -60, 60) : null));
+  const known = temps.filter((v) => v !== null);
+  if (known.length < 23 || temps[0] === null || temps[23] === null) return null;
+  return { min: Math.min(...known), max: Math.max(...known) };
+}
 
 /** ‘이야기가 있는 날씨’가 만든 이야기 한 편. 문장은 고치지 않고 그대로 쓴다 */
 export interface WeatherStory {
@@ -137,7 +153,8 @@ export function createWeather(baseUrl: string | null, log: (m: string) => void =
     };
   }
   const sameDay = (now: number, readAt: number) => day(now) === day(readAt);
-  const get = remember("summary", (id) => `/api/rt/now?station=${id}`, readWeather, REFRESH_MS, isCurrent);
+  const summary = remember("summary", (id) => `/api/rt/now?station=${id}`, readWeather, REFRESH_MS, isCurrent);
+  const range = remember("today", (id) => `/api/rt/today?station=${id}`, readRange, REFRESH_MS, (_v, now, readAt) => sameDay(now, readAt) && now - readAt < MAX_AGE_MS);
   const stories = remember("stories", (id) => `/api/rt/stories?station=${id}`, readStories, REFRESH_MS, (_v, now, readAt) => sameDay(now, readAt) && now - readAt < MAX_AGE_MS);
   const onThisDay = remember(
     "history",
@@ -152,7 +169,11 @@ export function createWeather(baseUrl: string | null, log: (m: string) => void =
   const similar = remember("similar", (id) => `/api/rt/similar?station=${id}&day=today`, readSimilar, 30 * 60_000, (_v, now, readAt) => sameDay(now, readAt) && now - readAt < MAX_AGE_MS);
   const questions = remember("questions", (id) => `/api/stats/highlights?station=${id}`, readQuestions, 6 * 3600_000, (_v, now, readAt) => sameDay(now, readAt));
   return {
-    get,
+    /** 지금 날씨와 오늘의 최저·최고. 두 응답의 시각이 조금 달라도 지금 기온은 늘 그 사이에 있게 한다 */
+    async get(station: string): Promise<Weather | null> {
+      const [w, r] = await Promise.all([summary(station), range(station)]);
+      return w && { ...w, range: r && { min: Math.min(r.min, w.temp), max: Math.max(r.max, w.temp) } };
+    },
     /** 오늘의 이야기, 닮은 날, 같은 날짜의 지난 기록, 질문으로 보는 날씨. 받지 못한 쪽은 빠진다 */
     async stories(station: string): Promise<WeatherStory[]> {
       const parts = await Promise.all([stories(station), similar(station), onThisDay(station), questions(station)]);
