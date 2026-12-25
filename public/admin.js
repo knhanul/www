@@ -153,7 +153,7 @@ for (const form of document.querySelectorAll("form[data-upload]")) {
       return;
     }
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${form.dataset.upload}?${new URLSearchParams({ name: f.name, sha256: form.elements.sha256.value.trim() })}`);
+    xhr.open("POST", `${form.dataset.upload}?${new URLSearchParams({ name: f.name, sha256: form.elements.sha256?.value.trim() ?? "" })}`);
     xhr.setRequestHeader("content-type", "application/octet-stream");
     xhr.setRequestHeader("x-csrf-token", csrf);
     xhr.setRequestHeader("accept", "application/json");
@@ -178,3 +178,5 @@ for (const form of document.querySelectorAll("form[data-upload]")) {
     xhr.send(f);
   });
 }
+
+for (const input of document.querySelectorAll("[data-select]")) input.addEventListener("focus", () => input.select());

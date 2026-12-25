@@ -1,4 +1,4 @@
-// 파일 저장: DATA_DIR/{assets,releases,tmp}. 임시 폴더에 다 받은 뒤 이름을 바꿔 넣는다.
+// 파일 저장: DATA_DIR/{assets,releases,files,tmp}. 임시 폴더에 다 받은 뒤 이름을 바꿔 넣는다.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
@@ -34,17 +34,64 @@ const MAGIC: Record<string, Buffer> = {
   ".7z": Buffer.from("377abcaf271c", "hex"),
 };
 
+// 글에 붙이는 문서. 실행 파일이 들어갈 수 있는 압축 파일은 다운로드 메뉴의 검토를 거쳐야 하므로 받지 않는다.
+const OLE = Buffer.from("d0cf11e0a1b11ae1", "hex");
+const ZIP = Buffer.from("PK\x03\x04", "latin1");
+const DOCUMENT: Record<string, Buffer | "text"> = {
+  ".pdf": Buffer.from("%PDF"),
+  ".docx": ZIP, ".xlsx": ZIP, ".pptx": ZIP, ".hwpx": ZIP, ".odt": ZIP, ".ods": ZIP, ".odp": ZIP, ".epub": ZIP,
+  ".doc": OLE, ".xls": OLE, ".ppt": OLE, ".hwp": OLE,
+  ".txt": "text", ".md": "text", ".csv": "text", ".tsv": "text", ".json": "text", ".srt": "text", ".lrc": "text",
+};
+export const DOCUMENT_EXTENSIONS = Object.keys(DOCUMENT);
+export const MAX_DOCUMENT_BYTES = 30 * 1024 * 1024;
+export const isDocumentName = (name: string): boolean => Object.hasOwn(DOCUMENT, path.extname(name).toLowerCase());
+
 export type Storage = ReturnType<typeof createStorage>;
 
 export function createStorage(dataDir: string) {
-  const dirs = { assets: path.join(dataDir, "assets"), releases: path.join(dataDir, "releases"), tmp: path.join(dataDir, "tmp") };
+  const dirs = { assets: path.join(dataDir, "assets"), releases: path.join(dataDir, "releases"), files: path.join(dataDir, "files"), tmp: path.join(dataDir, "tmp") };
   for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
 
   const imagePath = (id: string) => path.join(dirs.assets, id.slice(0, 2), `${id}.webp`);
   const ogPath = (id: string) => path.join(dirs.assets, id.slice(0, 2), `${id}.og.jpg`);
   const releasePath = (id: string) => path.join(dirs.releases, id);
 
+  const documentPath = (id: string) => path.join(dirs.files, id);
+  const sha256Of = async (file: string): Promise<string | null> => {
+    const hash = crypto.createHash("sha256");
+    try {
+      for await (const chunk of fs.createReadStream(file)) hash.update(chunk as Buffer);
+    } catch {
+      return null;
+    }
+    return hash.digest("hex");
+  };
+
   return {
+    documentPath,
+    /** 글에 붙이는 문서를 확인하고 저장한다 */
+    async saveDocument(id: string, filename: string, data: Buffer): Promise<{ size: number; sha256: string }> {
+      const kind = isDocumentName(filename) ? DOCUMENT[path.extname(filename).toLowerCase()]! : null;
+      if (!kind) throw new UploadError(`첨부할 수 없는 형식입니다. (${DOCUMENT_EXTENSIONS.join(", ")})`);
+      if (!data.length) throw new UploadError("빈 파일입니다.");
+      if (data.length > MAX_DOCUMENT_BYTES) throw new UploadError("파일이 너무 큽니다.", 413);
+      if (kind === "text" ? data.includes(0) : !data.subarray(0, kind.length).equals(kind)) throw new UploadError("파일 내용이 확장자와 맞지 않습니다.");
+      const tmp = path.join(dirs.tmp, `${id}-${crypto.randomUUID()}`);
+      try {
+        await fs.promises.writeFile(tmp, data);
+        await rename(tmp, documentPath(id));
+      } catch (e) {
+        await rm(tmp, { force: true });
+        throw e;
+      }
+      return { size: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex") };
+    },
+    removeDocument: (id: string) => rm(documentPath(id), { force: true }),
+    /** 저장된 이미지·문서가 처음 받은 그대로인지 */
+    imageIntact: async (id: string, sha256: string) => (await sha256Of(imagePath(id))) === sha256,
+    documentIntact: async (id: string, sha256: string) => (await sha256Of(documentPath(id))) === sha256,
+
     imagePath,
     ogPath,
     releasePath,

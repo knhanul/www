@@ -30,6 +30,26 @@ export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get<{ Params: { id: string } }>("/media/:id", (req, reply) => image(req, reply, false));
   app.get<{ Params: { id: string } }>("/media/:id/og.jpg", (req, reply) => image(req, reply, true));
 
+  const attach = async (reply: FastifyReply, path: string, f: { filename: string; size: number }, open: boolean) => {
+    const stream = fs.createReadStream(path);
+    await new Promise((ok, fail) => stream.once("open", ok).once("error", fail));
+    return reply
+      .header("cache-control", open ? "no-cache" : "private, no-store")
+      .header("content-length", f.size)
+      .header("content-disposition", `attachment; filename="${f.filename.replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(f.filename)}`)
+      .type("application/octet-stream")
+      .send(stream);
+  };
+
+  // 글의 첨부파일. 글이 공개된 동안만 열리고, 초안의 파일은 그 글을 고칠 수 있는 사람만 받는다
+  app.get<{ Params: { id: string } }>("/files/:id", async (req, reply) => {
+    const f = isUuid(req.params.id)
+      ? await one(pool, `SELECT f.id, f.filename, f.size, p.author_id, ((${PUBLIC}) IS TRUE) AS open FROM post_files f JOIN posts p ON p.id = f.post_id WHERE f.id = $1`, [req.params.id])
+      : null;
+    if (!f || !(f.open || can(req.session, "review") || (can(req.session, "write") && f.author_id === req.session!.userId))) return ctx.notFound(req, reply);
+    return attach(reply, storage.documentPath(f.id), f as { filename: string; size: number }, f.open);
+  });
+
   app.get<{ Params: { id: string } }>("/downloads/file/:id", async (req, reply) => {
     const f = isUuid(req.params.id)
       ? await one(
@@ -45,13 +65,6 @@ export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
       }
       return ctx.notFound(req, reply);
     }
-    const stream = fs.createReadStream(storage.releasePath(f.id));
-    await new Promise((ok, fail) => stream.once("open", ok).once("error", fail));
-    return reply
-      .header("cache-control", open ? "no-cache" : "private, no-store")
-      .header("content-length", f.size)
-      .header("content-disposition", `attachment; filename="${f.filename.replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(f.filename)}`)
-      .type("application/octet-stream")
-      .send(stream);
+    return attach(reply, storage.releasePath(f.id), f as unknown as { filename: string; size: number }, open);
   });
 }

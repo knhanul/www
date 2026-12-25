@@ -23,6 +23,8 @@ export interface Config {
   sessionSecret: string;
   issuer: string;
   oidc: OidcConfig | null;
+  /** 날씨 요약을 읽어 올 주소. null 이면 바로가기만 보여 준다 */
+  weatherUrl: string | null;
   log: boolean;
 }
 
@@ -54,6 +56,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       postLogoutUri: `${publicOrigin}/`,
     };
   }
+  const weather = get("WEATHER_API_URL", "https://inal.nuni.co.kr");
+  let weatherUrl: string | null = null;
+  if (weather !== "off") {
+    if (/^https?:\/\/[^\s?#]+$/.test(weather) && URL.canParse(weather)) weatherUrl = weather.replace(/\/+$/, "");
+    else errors.push("WEATHER_API_URL 은 http(s) 주소이거나 off 여야 합니다");
+  }
   if (errors.length) throw new Error(`설정 오류: ${errors.join("; ")}`);
 
   return {
@@ -68,6 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionSecret,
     issuer,
     oidc,
+    weatherUrl,
     log: get("LOG", "1") !== "0",
   };
 }

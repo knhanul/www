@@ -4,6 +4,8 @@ import { itemPath, KIND, type Kind, type Release } from "../content/catalog.ts";
 import { BLOCKS, MAX_FEATURED, type HomeConfig } from "../content/home.ts";
 import type { Row } from "../db.ts";
 import { html, raw, type Html } from "../lib/html.ts";
+import { STATIONS } from "../content/weather.ts";
+import { DOCUMENT_EXTENSIONS, MAX_DOCUMENT_BYTES } from "../lib/storage.ts";
 import { fileSize, kst, kstDate, toKstInput } from "../lib/text.ts";
 import { csrf, type View } from "./layout.ts";
 import { postPath } from "./public.ts";
@@ -71,7 +73,20 @@ const imagePicker = (name: string, id: string | null, label: string) => html`<di
   <input type="hidden" name="${name}" value="${id ?? ""}"><img src="${id ? `/media/${id}` : ""}" alt=""${attr(!id, "hidden")}>
   <div><button type="button" class="btn sm" data-pick>이미지 고르기</button> <button type="button" class="btn sm" data-clear${attr(!id, "hidden")}>빼기</button></div><input type="file" accept="image/*" hidden><p class="hint" data-status role="status"></p></div>`;
 
-export function postForm(o: { session: Session; post: Row; categories: Row[]; series: Row[]; items: Row[]; errors?: string[]; saved?: boolean }): View {
+interface Origin {
+  notes: string[];
+  pending: Row[];
+}
+const pendingPanel = (s: Session, postId: string, pending: Row[]) => html`<section class="panel" id="pending"><h2>모아에서 아직 받지 못한 파일</h2>
+  <p class="hint">이 파일을 모두 받거나 빼야 글을 공개할 수 있습니다. 모아에서 다시 보내면 이어서 받습니다.</p>
+  <ul class="rows">${pending.map((f) => html`<li><div>${f.filename}<p class="hint">${f.error || "아직 오지 않았습니다."}</p></div>${postButton(s, `/admin/posts/${postId}/pending/${f.id}/exclude`, "빼고 진행", { cls: "sm", confirm: "이 파일 없이 글을 마무리합니다. 저장하지 않은 내용은 사라집니다. 계속할까요?" })}</li>`)}</ul></section>`;
+const filesPanel = (s: Session, postId: string, files: Row[]) => html`<section class="panel" id="files"><h2>첨부파일</h2>
+  ${files.length > 0 && html`<ul class="rows">${files.map((f) => html`<li><div><a href="/files/${f.id}">${f.filename}</a><p class="hint">${fileSize(f.size)}</p></div>${postButton(s, `/admin/posts/${postId}/files/${f.id}/delete`, "지우기", { cls: "sm danger", confirm: "이 파일을 지울까요? 저장하지 않은 글 내용도 사라집니다." })}</li>`)}</ul>`}
+  <form class="upload" data-upload="/admin/posts/${postId}/files" data-max="${MAX_DOCUMENT_BYTES}"><label class="field"><span class="label">문서 추가 (최대 ${fileSize(MAX_DOCUMENT_BYTES)})</span><input type="file" name="file" accept="${DOCUMENT_EXTENSIONS.join(",")}" required></label>
+    <button class="btn">올리기</button><progress max="100" value="0" hidden></progress><p class="hint" data-status role="status"></p></form>
+  <p class="hint">고치던 글을 먼저 저장한 뒤 올려 주세요. PDF·한글·오피스 문서를 받습니다. 설치 파일과 압축 파일은 다운로드 메뉴에서 올립니다.</p></section>`;
+
+export function postForm(o: { session: Session; post: Row; categories: Row[]; series: Row[]; items: Row[]; files?: Row[]; origin?: Origin | null; errors?: string[]; saved?: boolean }): View {
   const p = o.post;
   const isNew = !p.id;
   const s = o.session;
@@ -81,6 +96,8 @@ export function postForm(o: { session: Session; post: Row; categories: Row[]; se
     admin: "/admin/posts",
     body: html`<div class="admin-head"><h1>${isNew ? "새 글" : "글 고치기"}</h1>${!isNew && postState(p)}</div>
       ${o.saved && flash("저장했습니다.")}${errorList(o.errors)}
+      ${(o.origin?.notes.length ?? 0) > 0 && html`<div class="panel"><h2>모아에서 옮기면서 뺀 것</h2>${o.origin!.notes.map((n) => html`<p class="hint">${n}</p>`)}</div>`}
+      ${(o.origin?.pending.length ?? 0) > 0 && pendingPanel(s, p.id, o.origin!.pending)}
       <form method="post" action="${isNew ? "/admin/posts/new" : `/admin/posts/${p.id}`}" class="post-form" data-guard>${csrf(s)}<input type="hidden" name="version" value="${p.version}">
         <div class="post-main">
           <label class="field"><span class="label">제목</span><input name="title" value="${p.title}" maxlength="150" required class="title-input"></label>
@@ -101,6 +118,7 @@ export function postForm(o: { session: Session; post: Row; categories: Row[]; se
         <div class="form-actions"><button class="btn primary" name="then" value="preview">저장하고 미리보기</button><button class="btn">저장</button>
           ${isPublished && html`<span class="hint">공개 중인 글은 저장하면 바로 바뀝니다.</span>`}</div>
       </form>
+      ${!isNew && filesPanel(s, p.id, o.files ?? [])}
       ${
         !isNew &&
         html`<div class="more-actions">${isPublished && new Date(p.published_at) <= new Date() && html`<a class="btn" href="${postPath(p)}">공개된 글 보기</a>`}
@@ -110,16 +128,18 @@ export function postForm(o: { session: Session; post: Row; categories: Row[]; se
   };
 }
 
-export function postPreviewBar(s: Session, p: Row, error: string): Html {
+export function postPreviewBar(s: Session, p: Row, o: { error: string; pending: Row[]; risks: string[]; hasFiles: boolean }): Html {
   const isPublic = p.status === "published" && new Date(p.published_at) <= new Date();
-  const err = { empty: "본문이 비어 있어 공개할 수 없습니다.", time: "예약 시각은 지금보다 뒤여야 합니다." }[error];
+  const err = { empty: "본문이 비어 있어 공개할 수 없습니다.", time: "예약 시각은 지금보다 뒤여야 합니다.", pending: "아직 받지 못한 파일이 있어 공개할 수 없습니다.", broken: "저장된 파일 일부가 사라졌거나 바뀌어 공개하지 않았습니다. 글에서 해당 파일을 다시 올려 주세요." }[o.error];
   return html`<div class="preview-bar"><div><b>미리보기</b> ${postState(p)} <a href="/admin/posts/${p.id}">고치기</a></div>
     ${err && flash(err, "err")}
+    ${o.pending.length > 0 && html`<div class="checks"><b>받지 못한 파일 ${o.pending.length}개</b><ul>${o.pending.map((f) => html`<li>${f.filename}: ${f.error || "아직 오지 않았습니다."}</li>`)}</ul><a href="/admin/posts/${p.id}#pending">처리하기</a></div>`}
+    ${(o.risks.length > 0 || (o.hasFiles && !isPublic)) && html`<div class="checks"><b>공개하기 전에 확인하세요</b><ul>${o.risks.map((r) => html`<li>${r}</li>`)}${o.hasFiles && html`<li>첨부 문서에는 작성자 이름 같은 정보가 남아 있을 수 있습니다.</li>`}</ul></div>`}
     ${
       isPublic
         ? html`<a class="btn" href="${postPath(p)}">공개된 글 보기</a>`
         : can(s, "review")
-          ? html`<div class="publish">${postButton(s, `/admin/posts/${p.id}/publish`, "지금 공개", { cls: "primary", confirm: "누구나 볼 수 있게 공개합니다. 계속할까요?" })}
+          ? o.pending.length === 0 && html`<div class="publish">${postButton(s, `/admin/posts/${p.id}/publish`, "지금 공개", { cls: "primary", confirm: "누구나 볼 수 있게 공개합니다. 계속할까요?" })}
         <form method="post" action="/admin/posts/${p.id}/publish">${csrf(s)}<input type="hidden" name="when" value="later"><label><span class="sr">예약 시각(한국 시간)</span><input type="datetime-local" name="at" required value="${p.status === "published" ? toKstInput(p.published_at) : ""}"></label><button class="btn">예약 공개</button></form>
         <span class="hint">예약 시각은 한국 시간입니다.</span></div>`
           : html`<p class="hint">검토 권한이 있는 운영자가 공개합니다.</p>`
@@ -165,7 +185,29 @@ export function homeForm(o: { session: Session; config: HomeConfig; posts: Row[]
           ${Array.from({ length: MAX_FEATURED }, (_, i) => html`<label class="field"><span class="label">${i ? `보조 글 ${i}` : "대표 글"}</span><select name="featured"><option value="">자동 또는 없음</option>${o.posts.map((p) => html`<option value="${p.id}"${attr(o.config.featured[i] === p.id, "selected")}>${p.title}</option>`)}</select></label>`)}</section>
         <section class="panel"><h2>화면 순서</h2><p class="hint">보여 줄 내용이 없는 칸은 켜 두어도 나타나지 않습니다.</p>
           <ul class="rows" data-sortable>${o.config.blocks.map((b) => html`<li><label class="check"><input type="hidden" name="block" value="${b.key}"><input type="checkbox" name="on" value="${b.key}"${attr(b.on, "checked")}>${BLOCKS[b.key]}${b.key === "community" && html` <span class="hint">회원 글 기능이 열리면 나타납니다.</span>`}</label>${mover}</li>`)}</ul></section>
+        <section class="panel"><h2>날씨 요약</h2><label class="field"><span class="label">지점</span><select name="station">${Object.entries(STATIONS).map(([id, name]) => html`<option value="${id}"${attr(o.config.station === id, "selected")}>${name}</option>`)}</select><span class="hint">날씨를 불러오지 못하거나 관측이 두 시간 넘게 늦으면 바로가기만 보여 줍니다.</span></label></section>
         <div class="form-actions"><button class="btn primary">저장</button></div></form>`,
+  };
+}
+
+// ---------- 모아 연결 ----------
+export function moaPage(o: { session: Session; key: Row | null; newKey?: string; transfers: Row[]; origin: string }): View {
+  const s = o.session;
+  const make = (label: string, cls: string, confirm?: string) => postButton(s, "/admin/moa/key", label, { cls, confirm });
+  return {
+    title: "모아 연결",
+    admin: "/admin/moa",
+    body: html`<div class="admin-head"><h1>모아 연결</h1>${o.key && badge("연결됨", "green")}</div>
+      <p class="hint">누니 모아에서 고른 메모를 포탈의 비공개 초안으로 복사합니다. 옮긴 뒤에는 모아의 메모를 고치거나 지워도 포탈 글이 바뀌지 않습니다.</p>
+      ${o.newKey && html`<section class="panel"><h2>새 연결 키</h2><label class="field"><span class="label">키는 지금 한 번만 보입니다. 모아 설정에 붙여 넣으세요.</span><input value="${o.newKey}" readonly data-select></label><p class="hint">포탈 주소: ${o.origin}</p></section>`}
+      <section class="panel"><h2>연결 키</h2>
+        ${
+          o.key
+            ? html`<p class="hint">${kst(o.key.created_at)}에 만듦 · ${o.key.last_used_at ? `${kst(o.key.last_used_at)}에 마지막으로 씀` : "아직 쓰지 않음"}</p>
+          <div class="more-actions">${make("키 새로 만들기", "", "지금 쓰는 키는 바로 못 쓰게 됩니다. 계속할까요?")}${postButton(s, "/admin/moa/disconnect", "연결 끊기", { cls: "danger", confirm: "모아에서 더는 글을 보낼 수 없습니다. 이미 옮긴 글은 그대로 남습니다. 끊을까요?" })}</div>`
+            : html`<p class="hint">모아 설정에 ‘누니 포탈에 게시’ 항목이 있을 때 이 키로 연결합니다.</p><div class="more-actions">${make("연결 키 만들기", "primary")}</div>`
+        }</section>
+      <section class="panel"><h2>모아에서 받은 글</h2>${o.transfers.length ? html`<ul class="rows">${o.transfers.map((t) => html`<li><div>${t.post_id ? html`<a href="/admin/posts/${t.post_id}">${t.title}</a>` : t.title}<p class="hint">${kst(t.created_at)} 받음${t.post_id && t.pending > 0 && ` · 받지 못한 파일 ${t.pending}개`}</p></div>${t.post_id ? postState(t) : badge("지움", "gray")}</li>`)}</ul>` : html`<p class="hint">아직 받은 글이 없습니다.</p>`}</section>`,
   };
 }
 
@@ -264,6 +306,8 @@ export function releasePage(o: { session: Session; release: Row; files: Row[]; e
 const ACTIONS: Record<string, string> = {
   "login.staff": "운영자 로그인", "home.save": "홈 화면 저장", "category.save": "분류 저장", "categories.delete": "분류 삭제", "series.save": "시리즈 저장", "series.delete": "시리즈 삭제",
   "post.create": "글 작성", "post.update": "글 수정", "post.publish": "글 공개", "post.schedule": "글 예약", "post.unpublish": "글 공개 취소", "post.delete": "글 삭제",
+  "post.file_add": "첨부파일 추가", "post.file_delete": "첨부파일 삭제",
+  "moa.key": "모아 연결 키 발급", "moa.disconnect": "모아 연결 끊기", "moa.receive": "모아에서 초안 받음", "moa.cancel": "모아 전송 취소", "moa.exclude": "받지 못한 파일 제외",
   "item.create": "서비스·프로그램 추가", "item.update": "서비스·프로그램 수정", "item.publish": "서비스·프로그램 공개", "item.hide": "서비스·프로그램 공개 중지", "item.delete": "서비스·프로그램 삭제", "item.order": "순서 변경",
   "release.create": "버전 추가", "release.update": "버전 수정", "release.delete": "버전 삭제", "release.file_add": "파일 추가", "release.file_delete": "파일 삭제", "release.verify_failed": "파일 검증 실패",
   "release.review": "버전 검토 요청", "release.back": "버전 초안으로 되돌림", "release.publish": "버전 공개", "release.current": "기본 버전 변경", "release.withdraw": "버전 배포 중지",

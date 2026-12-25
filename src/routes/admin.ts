@@ -4,10 +4,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Ctx } from "../app.ts";
 import { can, type Perm } from "../auth/permissions.ts";
 import { BLOCKS, homeConfig, MAX_FEATURED, saveHome, type BlockKey } from "../content/home.ts";
+import { addFile, brokenFiles, filesOf, MAX_POST_FILES, removeFile } from "../content/files.ts";
+import { excludeFile, issueKey, originOf, sweepImages } from "../content/moa.ts";
+import { DEFAULT_STATION, STATIONS } from "../content/weather.ts";
 import { ConflictError, createPost, getPost, PUBLIC, updatePost, type PostInput } from "../content/posts.ts";
 import { audit, isUniqueViolation, one, rows, type Row } from "../db.ts";
 import { foreignImages, mediaIds } from "../lib/markdown.ts";
-import { MAX_IMAGE_BYTES } from "../lib/storage.ts";
+import { publicRisks } from "../lib/privacy.ts";
+import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from "../lib/storage.ts";
 import { isUuid, parseKst, parseTags, slugify } from "../lib/text.ts";
 import * as A from "../views/admin.ts";
 import { messagePage } from "../views/public.ts";
@@ -108,7 +112,13 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const foreign = foreignImages(v.body);
     if (foreign.length) errors.push(`포탈에 올리지 않은 이미지가 있습니다: ${foreign.slice(0, 3).join(", ")}. 이미지를 올려서 넣어 주세요.`);
     const wanted = [...new Set([...mediaIds(v.body), ...(v.coverId ? [v.coverId] : [])])];
-    const have = await rows(pool, `SELECT id FROM assets WHERE id = ANY($1::uuid[])`, [wanted]);
+    // 모아에서 아직 오지 않은 이미지는 본문에 두고 저장할 수 있다. 공개할 때 다시 막는다
+    const have = await rows(
+      pool,
+      `SELECT id FROM assets WHERE id = ANY($1::uuid[]) UNION
+       SELECT f.id FROM moa_files f JOIN moa_transfers t ON t.id = f.transfer_id WHERE t.post_id = $2 AND f.id = ANY($1::uuid[]) AND f.id IS DISTINCT FROM $3 AND f.state IN ('waiting', 'failed')`,
+      [wanted, existingId, v.coverId],
+    );
     if (have.length !== wanted.length) errors.push("찾을 수 없는 이미지가 있습니다. 다시 올려 주세요.");
     if (v.categoryId && !(await one(pool, `SELECT 1 FROM categories WHERE id = $1`, [v.categoryId]))) errors.push("분류를 다시 골라 주세요.");
     if (v.seriesId && !(await one(pool, `SELECT 1 FROM series WHERE id = $1`, [v.seriesId]))) errors.push("시리즈를 다시 골라 주세요.");
@@ -131,6 +141,11 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     tags: v.tags,
     item_ids: v.itemIds,
   });
+  /** 글 고치기 화면에 함께 보여 줄 첨부파일과 모아 전송 상태 */
+  const extras = async (id: string) => {
+    const [files, origin] = await Promise.all([filesOf(pool, id), originOf(pool, id)]);
+    return { files, origin };
+  };
   const afterSave = (f: Form, id: string) => (str(f, "then") === "preview" ? `/admin/posts/${id}/preview` : `/admin/posts/${id}?saved=1`);
 
   app.get("/admin/posts/new", write, async (req, reply) =>
@@ -155,7 +170,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get<{ Params: { id: string } }>("/admin/posts/:id", write, async (req, reply) => {
     const post = await load(req, reply);
     if (!post) return reply;
-    return ctx.page(req, reply, A.postForm({ session: req.session!, post, saved: "saved" in (req.query as object), ...(await options()) }));
+    return ctx.page(req, reply, A.postForm({ session: req.session!, post, saved: "saved" in (req.query as object), ...(await extras(post.id)), ...(await options()) }));
   });
   app.post<{ Params: { id: string } }>("/admin/posts/:id", write, async (req, reply) => {
     const post = await load(req, reply);
@@ -172,14 +187,16 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
         errors.push("다른 창에서 이 글을 먼저 저장했습니다. 아래 내용을 복사해 두고 새 내용을 확인한 뒤 다시 저장해 주세요.");
       }
     }
-    return ctx.page(req, reply.code(422), A.postForm({ session: req.session!, post: asRow(v, { ...post, version: int(f, "version") }), errors, ...(await options()) }));
+    return ctx.page(req, reply.code(422), A.postForm({ session: req.session!, post: asRow(v, { ...post, version: int(f, "version") }), errors, ...(await extras(post.id)), ...(await options()) }));
   });
 
   app.get<{ Params: { id: string } }>("/admin/posts/:id/preview", write, async (req, reply) => {
     const post = await load(req, reply);
     if (!post) return reply;
     const error = str(req.query as Form, "error", 20);
-    return ctx.page(req, reply, { ...(await storyView(ctx, post, A.postPreviewBar(req.session!, post, error))), admin: "/admin/posts" });
+    const { files, origin } = await extras(post.id);
+    const checks = { error, pending: origin?.pending ?? [], risks: publicRisks(post as unknown as PostInput), hasFiles: files.length > 0 };
+    return ctx.page(req, reply, { ...(await storyView(ctx, post, A.postPreviewBar(req.session!, post, checks))), admin: "/admin/posts" });
   });
 
   app.post<{ Params: { id: string } }>("/admin/posts/:id/publish", review, async (req, reply) => {
@@ -188,6 +205,8 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const f = formOf(req);
     const back = (error: string) => reply.redirect(`/admin/posts/${post.id}/preview?error=${error}`, 303);
     if (!post.body) return back("empty");
+    if ((await originOf(pool, post.id))?.pending.length) return back("pending");
+    if ((await brokenFiles(pool, storage, post.id)).length) return back("broken");
     const scheduled = str(f, "when") === "later";
     let at: Date | null = null;
     if (scheduled) {
@@ -218,7 +237,10 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const post = await load(req, reply);
     if (!post) return reply;
     if (post.status === "published") return ctx.page(req, reply.code(409), messagePage("공개 중인 글은 지울 수 없습니다", "먼저 공개를 취소해 주세요.", { href: `/admin/posts/${post.id}`, label: "글로 돌아가기" }));
+    const files = await filesOf(pool, post.id);
     await pool.query(`DELETE FROM posts WHERE id = $1`, [post.id]);
+    await Promise.all(files.map((x) => storage.removeDocument(x.id)));
+    await sweepImages(pool, storage, true);
     await audit(pool, req.session!.userId, "post.delete", post.id, { title: post.title });
     return reply.redirect("/admin/posts", 303);
   });
@@ -236,6 +258,61 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
       ]);
       return { id, url: `/media/${id}` };
     });
+  });
+
+  // ---------- 첨부파일 ----------
+  void app.register(async (scope) => {
+    scope.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: MAX_DOCUMENT_BYTES }, (_req, body, done) => done(null, body));
+    scope.post<{ Params: { id: string } }>("/admin/posts/:id/files", { ...write, bodyLimit: MAX_DOCUMENT_BYTES, config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
+      const post = isUuid(req.params.id) ? await getPost(pool, "id", req.params.id) : null;
+      if (!post || !mayEdit(req, post)) return reply.code(404).send({ error: "글을 찾을 수 없습니다." });
+      const filename = str(req.query as Form, "name", 150);
+      if (!Buffer.isBuffer(req.body) || !filename || /[\p{Cc}/\\]/u.test(filename)) return reply.code(422).send({ error: "파일과 이름을 확인해 주세요." });
+      const files = await filesOf(pool, post.id);
+      if (files.length >= MAX_POST_FILES) return reply.code(409).send({ error: `첨부파일은 ${MAX_POST_FILES}개까지 올릴 수 있습니다.` });
+      const id = await addFile(pool, storage, post.id, filename, req.body);
+      await audit(pool, req.session!.userId, "post.file_add", post.id, { title: post.title });
+      return { id };
+    });
+  });
+  app.post<{ Params: { id: string; file: string } }>("/admin/posts/:id/files/:file/delete", write, async (req, reply) => {
+    const post = await load(req, reply);
+    if (!post) return reply;
+    if (isUuid(req.params.file) && (await removeFile(pool, storage, post.id, req.params.file))) await audit(pool, req.session!.userId, "post.file_delete", post.id, { title: post.title });
+    return reply.redirect(`/admin/posts/${post.id}#files`, 303);
+  });
+  app.post<{ Params: { id: string; file: string } }>("/admin/posts/:id/pending/:file/exclude", write, async (req, reply) => {
+    const post = await load(req, reply);
+    if (!post) return reply;
+    if (isUuid(req.params.file) && (await excludeFile(pool, post.id, req.params.file))) await audit(pool, req.session!.userId, "moa.exclude", post.id, { title: post.title });
+    return reply.redirect(`/admin/posts/${post.id}`, 303);
+  });
+
+  // ---------- 모아 연결 ----------
+  const moaPage = async (req: FastifyRequest, newKey?: string) => {
+    const me = req.session!.userId;
+    const [key, transfers] = await Promise.all([
+      one(pool, `SELECT created_at, last_used_at FROM moa_keys WHERE user_id = $1`, [me]),
+      rows(
+        pool,
+        `SELECT t.title, t.created_at, t.post_id, p.status, p.published_at, (SELECT count(*) FROM moa_files f WHERE f.transfer_id = t.id AND f.state IN ('waiting', 'failed')) AS pending
+           FROM moa_transfers t LEFT JOIN posts p ON p.id = t.post_id WHERE t.user_id = $1 ORDER BY t.created_at DESC LIMIT 30`,
+        [me],
+      ),
+    ]);
+    return A.moaPage({ session: req.session!, key, newKey, transfers, origin: ctx.cfg.publicOrigin });
+  };
+  app.get("/admin/moa", write, async (req, reply) => ctx.page(req, reply, await moaPage(req)));
+  // 키는 이 응답에서 한 번만 보여 준다
+  app.post("/admin/moa/key", write, async (req, reply) => {
+    const key = await issueKey(pool, req.session!.userId);
+    await audit(pool, req.session!.userId, "moa.key");
+    return ctx.page(req, reply, await moaPage(req, key));
+  });
+  app.post("/admin/moa/disconnect", write, async (req, reply) => {
+    await pool.query(`DELETE FROM moa_keys WHERE user_id = $1`, [req.session!.userId]);
+    await audit(pool, req.session!.userId, "moa.disconnect");
+    return reply.redirect("/admin/moa", 303);
   });
 
   // ---------- 시리즈·분류 ----------
@@ -299,7 +376,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const on = new Set(list(f, "on"));
     // 화면에 놓인 순서대로 온다
     const keys = [...new Set(list(f, "block"))].filter((k): k is BlockKey => Object.hasOwn(BLOCKS, k));
-    await saveHome(pool, { blocks: keys.map((key) => ({ key, on: on.has(key) })), featured: [...new Set(list(f, "featured").filter(isUuid))].slice(0, MAX_FEATURED) });
+    await saveHome(pool, { blocks: keys.map((key) => ({ key, on: on.has(key) })), featured: [...new Set(list(f, "featured").filter(isUuid))].slice(0, MAX_FEATURED), station: Object.hasOwn(STATIONS, str(f, "station")) ? str(f, "station") : DEFAULT_STATION });
     await audit(pool, req.session!.userId, "home.save");
     return reply.redirect("/admin/home?saved=1", 303);
   });

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Ctx } from "../app.ts";
 import { getItem, itemPath, KIND, publicItems, releasesOf, searchItems, shotsOf, type Kind } from "../content/catalog.ts";
+import { filesOf } from "../content/files.ts";
 import { homeData } from "../content/home.ts";
 import { getPost, itemsOfPost, latestPublic, listPublic, movedTo, nextToRead, postsOfItem, publicSeries, PUBLIC, seriesPosts } from "../content/posts.ts";
 import { one, rows, type Row } from "../db.ts";
@@ -14,7 +15,7 @@ const pageNo = (v: unknown): number => Math.min(Math.max(Number.parseInt(String(
 export function publicRoutes(app: FastifyInstance, ctx: Ctx) {
   const { pool, cfg } = ctx;
 
-  app.get("/", async (req, reply) => ctx.page(req, reply, V.homePage(await homeData(pool))));
+  app.get("/", async (req, reply) => ctx.page(req, reply, V.homePage(await homeData(pool, ctx.weather))));
 
   app.get("/stories", async (req, reply) => {
     const q = req.query as Record<string, unknown>;
@@ -78,7 +79,7 @@ export function publicRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/favicon.ico", async (_req, reply) => reply.header("cache-control", "public, max-age=2592000").sendFile("brand/favicon.ico"));
 
   app.get("/robots.txt", async (_req, reply) =>
-    reply.type("text/plain; charset=utf-8").send(`User-agent: *\nDisallow: /admin\nDisallow: /auth/\nDisallow: /me\nDisallow: /search\nDisallow: /downloads/file/\n\nSitemap: ${cfg.publicOrigin}/sitemap.xml\n`),
+    reply.type("text/plain; charset=utf-8").send(`User-agent: *\nDisallow: /admin\nDisallow: /auth/\nDisallow: /me\nDisallow: /search\nDisallow: /downloads/file/\nDisallow: /files/\n\nSitemap: ${cfg.publicOrigin}/sitemap.xml\n`),
   );
 
   app.get("/sitemap.xml", async (_req, reply) => {
@@ -113,7 +114,7 @@ export function publicRoutes(app: FastifyInstance, ctx: Ctx) {
 /** 공개 화면과 관리자 미리보기가 같은 화면을 쓴다 */
 export async function storyView(ctx: Ctx, post: Row, preview?: Html) {
   const { pool } = ctx;
-  const [items, series] = await Promise.all([itemsOfPost(pool, post.id), post.series_id ? one(pool, `SELECT * FROM series WHERE id = $1 AND is_public`, [post.series_id]) : null]);
+  const [items, files, series] = await Promise.all([itemsOfPost(pool, post.id), filesOf(pool, post.id), post.series_id ? one(pool, `SELECT * FROM series WHERE id = $1 AND is_public`, [post.series_id]) : null]);
   const parts = series ? await seriesPosts(pool, series.id) : [];
-  return V.storyPage({ post, items, series, seriesPosts: parts, next: await nextToRead(pool, post), preview });
+  return V.storyPage({ post, items, files, series, seriesPosts: parts, next: await nextToRead(pool, post), preview });
 }

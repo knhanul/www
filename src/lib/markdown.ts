@@ -56,3 +56,15 @@ export function excerpt(s: string, max = 140): string {
   out = out.replace(/\s+/g, " ").trim();
   return out.length > max ? `${out.slice(0, max).trimEnd()}…` : out;
 }
+
+/** 본문이 거는 링크 주소 */
+export const linksOf = (s: string): string[] => [
+  ...new Set(md.parse(s, {}).flatMap((b) => (b.children ?? []).filter((t) => t.type === "link_open").map((t) => String(t.attrGet("href") ?? "")))),
+];
+
+/** 코드를 뺀 글자. 문단마다 한 줄 */
+export const plainText = (s: string): string =>
+  md.parse(s, {}).filter((b) => b.type === "inline").map((b) => (b.children ?? []).map((t) => (t.type === "text" ? t.content : t.type === "softbreak" || t.type === "hardbreak" ? "\n" : "")).join("")).join("\n");
+
+/** 본문에서 이 이미지를 뺀다 */
+export const withoutImage = (s: string, id: string): string => s.replace(new RegExp(`!\\[(?:[^\\]\\\\]|\\\\.)*\\]\\(/media/${id}\\)`, "g"), "").replace(/\n{3,}/g, "\n\n").trim();
