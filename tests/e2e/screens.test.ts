@@ -40,13 +40,20 @@ const id = async (table: string, slug: string) => (await t.pool.query(`SELECT id
   await t.pool.query(`UPDATE posts SET slug = 'waiting-files' WHERE title = $1`, [half.title]);
 }
 
+const contribution = async (title: string) => (await t.pool.query(`SELECT id FROM contributions WHERE title LIKE $1`, [`${title}%`])).rows[0].id as string;
 const PUBLIC: Record<string, string> = {
   home: "/", stories: "/stories", story: "/stories/play-music-all-day", "story-series": "/stories/skip-header-footer", "story-long": "/stories/long-title-sample",
   "story-moa": "/stories/from-moa", series: "/series/pdf", search: "/search?q=PDF", services: "/services", service: "/services/weather", downloads: "/downloads", download: "/downloads/nunu-player", "download-file": "/downloads/pdf-compare",
-  together: "/together", "not-found": "/none",
+  together: "/together", "together-question": `/together/${await contribution("스캔한")}`, "together-story": `/together/${await contribution("작은 카페")}`, "not-found": "/none",
+};
+const reported = (await t.pool.query(`SELECT comment_id FROM reports LIMIT 1`)).rows[0].comment_id as string;
+const MEMBER: Record<string, string> = {
+  "member-story": "/stories/play-music-all-day", "member-new": "/together/new?kind=bug&item=nunu-player", "member-returned": `/together/${await contribution("지난주와")}`,
+  "member-edit": `/together/${await contribution("스캔한")}/edit`, "member-report": `/report?kind=comment&id=${reported}`, "member-me": "/me",
 };
 const ADMIN: Record<string, string> = {
   "admin-home": "/admin", "admin-posts": "/admin/posts", "admin-post": `/admin/posts/${await id("posts", "play-music-all-day")}`, "admin-preview": `/admin/posts/${await id("posts", "draft-sample")}/preview`,
+  "admin-community": "/admin/community", "admin-community-all": "/admin/community?view=all", "admin-community-post": `/admin/community/${await contribution("예약 시간이")}`,
   "admin-series": "/admin/series", "admin-blocks": "/admin/home", "admin-services": "/admin/services", "admin-service": `/admin/items/${await id("items", "pops")}`,
   "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users",
   "admin-moa": "/admin/moa", "admin-moa-post": `/admin/posts/${await id("posts", "waiting-files")}`, "admin-moa-preview": `/admin/posts/${await id("posts", "waiting-files")}/preview`,
@@ -98,6 +105,9 @@ describe("화면", { concurrency: 4 }, () => {
       const page = await ctx.newPage();
       const errors = watch(page);
       for (const [name, url] of Object.entries(PUBLIC)) await check(page, name, url, width);
+      await login(ctx, "member");
+      for (const [name, url] of Object.entries(MEMBER)) await check(page, name, url, width);
+      await ctx.clearCookies();
       await login(ctx, "admin");
       for (const [name, url] of Object.entries(ADMIN)) await check(page, name, url, width);
       assert.deepEqual(errors, []);
@@ -192,5 +202,60 @@ describe("운영자 작업 흐름", () => {
     await page.getByRole("link", { name: "로그인" }).waitFor();
     assert.equal(page.url(), `${t.origin}/`);
     await ctx.close();
+  });
+});
+
+describe("회원 작업 흐름", () => {
+  it("이미지를 넣어 오류를 알리고, 운영자가 승인하면 다른 사람이 보고 댓글을 남긴다", async () => {
+    const mobile = { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true };
+    const [memberCtx, adminCtx, otherCtx] = await Promise.all([browser.newContext(mobile), browser.newContext({ viewport: { width: 1280, height: 900 } }), browser.newContext(mobile)]);
+    await login(memberCtx, "member");
+    const page = await memberCtx.newPage();
+    const errors = watch(page);
+    page.on("dialog", (d) => void d.accept());
+    await page.goto(`${t.origin}/downloads/nunu-player`);
+    await page.getByRole("link", { name: "오류 알리기" }).click();
+    assert.equal(await page.getByLabel("종류").inputValue(), "bug");
+    assert.equal(await page.getByLabel(/서비스나 프로그램/).locator("option:checked").textContent(), "nunu player");
+    await page.getByText("무엇을 했을 때").waitFor();
+    await page.getByLabel("종류").selectOption("idea");
+    await page.getByText("지금 불편한 점과").waitFor();
+    await page.getByLabel("종류").selectOption("bug");
+    await page.getByLabel("제목").fill("브라우저로 보낸 오류");
+    await page.getByLabel("본문", { exact: true }).fill("목록이 비어 보입니다.");
+    await page.locator("[data-editor] input[type=file]").setInputFiles(path.join(import.meta.dirname, "../../dev/samples/weather-gaps.webp"));
+    await page.waitForFunction(() => (globalThis as any).document.querySelector("textarea[name=body]").value.includes("/media/"));
+    await page.getByRole("button", { name: "보내기" }).click();
+    await page.getByText("운영자가 확인하고 있습니다").waitFor();
+    const url = page.url();
+    assert.ok(await page.locator(".prose img").evaluate((i: any) => i.decode().then(() => i.naturalWidth > 0)));
+
+    const other = await otherCtx.newPage();
+    assert.equal((await other.goto(url))!.status(), 404);
+
+    await login(adminCtx, "admin");
+    const admin = await adminCtx.newPage();
+    admin.on("dialog", (d) => void d.accept());
+    await admin.goto(`${t.origin}/admin`);
+    await admin.getByRole("link", { name: "검토할 글" }).click();
+    await admin.getByRole("link", { name: "브라우저로 보낸 오류" }).click();
+    await admin.getByLabel(/^답변/).fill("다음 버전에서 고치겠습니다.");
+    await admin.getByRole("button", { name: "승인하고 공개" }).click();
+    await admin.waitForURL("**/admin/community");
+
+    assert.equal((await other.goto(url))!.status(), 200);
+    await other.getByText("다음 버전에서 고치겠습니다.").waitFor();
+    t.id.autoUser = USERS.member2!;
+    await other.locator(".comments").getByRole("link", { name: "로그인" }).click();
+    await other.getByLabel(/댓글 쓰기/).fill("저도 같은 증상이 있어요.");
+    await other.getByRole("button", { name: "남기기" }).click();
+    await other.locator(".comments li", { hasText: "저도 같은 증상" }).getByText("검토 중").waitFor();
+
+    await admin.goto(`${t.origin}/admin/community`);
+    await admin.locator("#comments li", { hasText: "저도 같은 증상" }).getByRole("button", { name: "승인" }).click();
+    await page.goto(url);
+    await page.getByText("저도 같은 증상이 있어요.").waitFor();
+    assert.deepEqual(errors, []);
+    await Promise.all([memberCtx.close(), adminCtx.close(), otherCtx.close()]);
   });
 });

@@ -17,6 +17,7 @@ export const USERS: Record<string, FakeUser> = {
   writer: { sub: "00000000-0000-7000-8000-000000000003", label: "작성자", nickname: "글쓴이", brand_role: "staff", platform_admin: false },
   writer2: { sub: "00000000-0000-7000-8000-000000000004", label: "다른 작성자", nickname: "글쓴이2", brand_role: "staff", platform_admin: false },
   member: { sub: "00000000-0000-7000-8000-000000000005", label: "일반 회원", nickname: "회원", brand_role: "customer", platform_admin: false },
+  member2: { sub: "00000000-0000-7000-8000-000000000006", label: "다른 회원", nickname: "산책하는사람", brand_role: "customer", platform_admin: false },
 };
 
 interface Options {

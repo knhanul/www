@@ -9,7 +9,7 @@ const CARD = `p.id, p.slug, p.title, p.summary, p.body, p.cover_id, p.author_nam
 const FROM = `FROM posts p LEFT JOIN assets a ON a.id = p.cover_id LEFT JOIN categories c ON c.id = p.category_id`;
 export const PAGE_SIZE = 10;
 
-const like = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+export const like = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 
 export interface ListFilter {
   category?: string;

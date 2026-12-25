@@ -13,13 +13,16 @@ import { isStaff } from "./auth/permissions.ts";
 import { authRoutes } from "./auth/routes.ts";
 import { loadSession, safeEqual, type Session } from "./auth/sessions.ts";
 import type { Config } from "./config.ts";
+import { sweepMemberImages } from "./content/community.ts";
 import { sweepImages } from "./content/moa.ts";
 import { createWeather, type WeatherSource } from "./content/weather.ts";
 import { createPool } from "./db.ts";
 import { createDiskAgent, type DiskAgent } from "./ops/disk.ts";
 import { createStorage, type Storage } from "./lib/storage.ts";
 import { adminRoutes } from "./routes/admin.ts";
+import { adminCommunityRoutes } from "./routes/admin-community.ts";
 import { adminItemRoutes } from "./routes/admin-items.ts";
+import { communityRoutes } from "./routes/community.ts";
 import { diskRoutes } from "./routes/disk.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { moaRoutes } from "./routes/moa.ts";
@@ -132,7 +135,11 @@ export async function createApp(cfg: Config) {
   // 상태를 바꾸는 요청은 모두 같은 출처 + 세션 CSRF 토큰을 확인한다. 쿠키를 쓰지 않는 모아·운영 API 만 연결 키로 확인한다
   app.addHook("preHandler", async (req, reply) => {
     if (req.method === "GET" || req.method === "HEAD" || req.is404 || req.routeOptions.config.keyAuth) return;
-    if (!req.session) return reply.code(401).send({ error: "login_required" });
+    if (!req.session) {
+      // 글을 쓰는 사이 로그인이 끝난 사람에게는 쓴 글을 살릴 방법을 알려 준다
+      if (!String(req.headers.accept ?? "").includes("text/html")) return reply.code(401).send({ error: "login_required" });
+      return ctx.page(req, reply.code(401), messagePage("로그인이 끝났습니다", "뒤로 가기를 누르면 쓰던 글이 남아 있습니다. 글을 복사해 둔 뒤 다시 로그인해 주세요.", { href: "/auth/nuni/login", label: "로그인" }));
+    }
     const token = req.headers["x-csrf-token"] ?? (req.body as Record<string, unknown> | undefined)?._csrf;
     if (req.headers.origin !== cfg.publicOrigin || !safeEqual(token, req.session.csrf)) {
       return ctx.page(req, reply.code(403), messagePage("요청을 처리하지 못했습니다", "화면을 새로 고친 뒤 다시 시도해 주세요."));
@@ -164,12 +171,14 @@ export async function createApp(cfg: Config) {
   mediaRoutes(app, ctx);
   adminRoutes(app, ctx);
   adminItemRoutes(app, ctx);
+  communityRoutes(app, ctx);
+  adminCommunityRoutes(app, ctx);
   moaRoutes(app, ctx);
   diskRoutes(app, ctx);
 
   const cleanup = setInterval(() => {
     void pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {});
-    void sweepImages(pool, ctx.storage).catch((e: Error) => app.log.warn(`image sweep failed: ${e.message}`));
+    for (const sweep of [sweepImages, sweepMemberImages]) void sweep(pool, ctx.storage).catch((e: Error) => app.log.warn(`image sweep failed: ${e.message}`));
   }, 6 * 3600_000);
   cleanup.unref();
   app.addHook("onClose", async () => {

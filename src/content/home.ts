@@ -2,6 +2,7 @@
 import { one, type Queryable, type Row } from "../db.ts";
 import { publicItems, showcase, type ShowcaseEntry } from "./catalog.ts";
 import { DEFAULT_STATION, STATIONS, type Weather, type WeatherSource } from "./weather.ts";
+import { latestStories } from "./community.ts";
 import { latestPublic, publicByIds, publicSeries, seriesPosts } from "./posts.ts";
 
 export const BLOCKS = {
@@ -45,6 +46,7 @@ export interface HomeData {
   series: (Row & { posts: Row[] })[];
   services: Row[];
   downloads: Row[];
+  community: Row[];
 }
 
 export async function homeData(db: Queryable, weather: WeatherSource): Promise<HomeData> {
@@ -72,5 +74,6 @@ export async function homeData(db: Queryable, weather: WeatherSource): Promise<H
     // 같은 서비스를 두 번 보여 주지 않는다
     services: on.has("services") ? services.filter((s) => !today.includes(s)) : [],
     downloads: on.has("downloads") ? await publicItems(db, "download") : [],
+    community: on.has("community") ? await latestStories(db, 4) : [],
   };
 }
