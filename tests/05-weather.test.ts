@@ -24,7 +24,7 @@ describe("홈의 날씨 요약", () => {
     // 스톡은 공개 자료가 없으므로 바로가기만 있다
     assert.match(html, /이야기가 있는 스톡/);
     await guest.text("/");
-    assert.deepEqual(weather.requests, ["/api/rt/now?station=108"]);
+    assert.deepEqual(weather.requests.filter((u) => u.includes("/rt/")).sort(), ["/api/rt/now?station=108", "/api/rt/stories?station=108"]);
   });
   it("운영자가 지점을 바꾼다", async () => {
     const admin = t.browser();

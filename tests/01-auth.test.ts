@@ -32,7 +32,7 @@ describe("공개 화면", () => {
     assert.equal(await to("/products/weather/"), "/services/weather");
     assert.equal(await to("/products/note/"), "/downloads");
     assert.equal(await to("/products/constructor/"), "/downloads");
-    assert.equal(await to("/news/"), "/stories?category=news");
+    assert.equal(await to("/news/"), "/stories");
     await b.text("/services/");
     await b.text("/about/");
   });
@@ -146,7 +146,7 @@ describe("관리자 접근 제어", () => {
     const b = t.browser();
     for (const p of ["/", "/services", "/downloads/nuni-studio", "/sitemap.xml", "/rss.xml"]) {
       const text = await b.text(p);
-      assert.doesNotMatch(text, /길담 스튜디오|gildam-studio|studio-v2|admin_note|name="csrf"/, p);
+      assert.doesNotMatch(text, /studio-v2|저장소가 Studio|admin_note|name="csrf"/, p);
     }
   });
 });

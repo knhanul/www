@@ -1,4 +1,4 @@
-import { itemPath, KIND, type Kind, type Release } from "../content/catalog.ts";
+import { itemPath, KIND, type Highlight, type Kind, type Release, type ShowcaseEntry } from "../content/catalog.ts";
 import type { Weather } from "../content/weather.ts";
 import type { BlockKey, HomeData } from "../content/home.ts";
 import { KINDS, type ContributionKind } from "../content/community.ts";
@@ -52,11 +52,20 @@ const itemList = (items: Row[]) => html`<ul class="items">${items.map(itemRow)}<
 const section = (title: string, more: string, body: Html) =>
   html`<section class="block"><header class="block-head"><h2>${title}</h2>${more && html`<a href="${more}">모두 보기</a>`}</header>${body}</section>`;
 
+/** 서비스에서 온 콘텐츠. 누르면 그 서비스가 열린다 */
+const highlightList = (list: Highlight[]) => html`<ul class="highlights">${list.map(
+  (h) => html`<li><a href="${h.href}"><h4>${h.title}</h4>${h.text && html`<p>${h.text}</p>`}${h.note && html`<p class="meta">${h.note}</p>`}</a></li>`,
+)}</ul>`;
+const showcaseList = (entries: ShowcaseEntry[]) => html`<div class="showcase">${entries.map(
+  ({ item: i, highlights }) => html`<article><header>${itemIcon(i, 40)}<div><h3><a href="${itemPath(i)}">${i.name}</a></h3><p class="meta">${i.access_note || i.tagline}</p></div></header>${highlightList(highlights)}</article>`,
+)}</div>`;
+
 // ---------- 홈 ----------
 export function homePage(d: HomeData): View {
   const [main, ...subs] = d.featured;
   // 자료가 없는 블록은 접는다
   const blocks: Record<BlockKey, Html | false | undefined> = {
+    showcase: d.showcase.length > 0 && section("서비스에서 만나는 이야기", "/services", showcaseList(d.showcase)),
     featured:
       main &&
       html`<section class="lead${main.cover_id ? "" : " no-cover"}${subs.length ? "" : " alone"}" aria-label="추천 글">
@@ -92,7 +101,7 @@ export function pager(base: string, params: Record<string, string>, page: number
     <span>${page} / ${pages}</span>${page < pages ? html`<a rel="next" href="${link(page + 1)}">다음</a>` : html`<span></span>`}</nav>`;
 }
 
-export function storiesPage(o: { posts: Row[]; total: number; page: number; categories: Row[]; category?: Row; tag?: string }): View {
+export function storiesPage(o: { posts: Row[]; total: number; page: number; categories: Row[]; category?: Row; tag?: string; showcase: ShowcaseEntry[] }): View {
   const params: Record<string, string> = { ...(o.category ? { category: o.category.slug } : {}), ...(o.tag ? { tag: o.tag } : {}) };
   const title = o.tag ? `#${o.tag}` : (o.category?.name ?? "이야기");
   const qs = new URLSearchParams({ ...params, ...(o.page > 1 ? { page: String(o.page) } : {}) }).toString();
@@ -103,7 +112,8 @@ export function storiesPage(o: { posts: Row[]; total: number; page: number; cate
       <nav class="chips" aria-label="분류"><a href="/stories"${!o.category && !o.tag && html` aria-current="page"`}>전체</a>${o.categories.map(
         (c) => html`<a href="/stories?category=${encodeURIComponent(c.slug)}"${c.id === o.category?.id && html` aria-current="page"`}>${c.name}</a>`,
       )}</nav>
-      ${o.posts.length ? storyList(o.posts) : empty("아직 올린 글이 없습니다.")}${pager("/stories", params, o.page, o.total)}`),
+      ${o.posts.length > 0 && storyList(o.posts)}${o.showcase.length > 0 && section("서비스에서 만나는 이야기", "/services", showcaseList(o.showcase))}
+      ${!o.posts.length && !o.showcase.length && empty("아직 올린 글이 없습니다.")}${pager("/stories", params, o.page, o.total)}`),
   };
 }
 
@@ -195,7 +205,7 @@ const releaseFiles = (r: Release) => html`<ul class="files">${r.files.map(
     <details><summary>파일 검증값(SHA-256)</summary><code>${f.sha256}</code></details></li>`,
 )}</ul>`;
 
-export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: Release[]; preview?: Html; loginOn?: boolean }): View {
+export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: Release[]; highlights: Highlight[]; preview?: Html; loginOn?: boolean }): View {
   const i = o.item;
   const service = i.kind === "service";
   const current = o.releases.find((r) => r.id === i.current_release_id);
@@ -223,6 +233,7 @@ export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: R
       ${!service && html`<section id="get"><h2>다운로드</h2>${current ? releaseFiles(current) : html`<p class="notice">지금 받을 수 있는 설치 파일이 없습니다. 준비되면 이 자리에 올립니다.</p>`}</section>`}
       ${o.shots.length > 0 && html`<div class="shots">${o.shots.map((s) => html`<img src="/media/${s.id}" alt="${s.alt}" width="${s.width}" height="${s.height}" loading="lazy">`)}</div>`}
       ${i.description && html`<div class="prose">${renderMarkdown(i.description)}</div>`}
+      ${o.highlights.length > 0 && html`<section><h2>대표 콘텐츠</h2>${highlightList(o.highlights)}</section>`}
       ${service && installGuide(i)}
       ${i.install_guide && html`<section><h2>설치 방법</h2><div class="prose">${renderMarkdown(i.install_guide)}</div></section>`}
       ${current?.changelog && html`<section><h2>${current.version}에서 달라진 점</h2><div class="prose">${renderMarkdown(current.changelog)}</div></section>`}
