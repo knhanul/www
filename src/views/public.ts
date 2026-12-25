@@ -1,4 +1,4 @@
-import { itemPath, KIND, type Highlight, type Kind, type Release, type ShowcaseEntry } from "../content/catalog.ts";
+import { itemPath, KIND, MAX_HIGHLIGHTS, type Highlight, type Kind, type Release, type ShowcaseEntry } from "../content/catalog.ts";
 import type { Weather } from "../content/weather.ts";
 import type { BlockKey, HomeData } from "../content/home.ts";
 import { KINDS, type ContributionKind } from "../content/community.ts";
@@ -8,6 +8,7 @@ import { html, type Html } from "../lib/html.ts";
 import { excerpt, renderMarkdown } from "../lib/markdown.ts";
 import { fileSize, kst, kstDate } from "../lib/text.ts";
 import { TAGLINE, type View } from "./layout.ts";
+import { scene, sceneOf, weatherScene } from "./scenes.ts";
 
 export const postPath = (p: Row): string => `/stories/${encodeURIComponent(p.slug)}`;
 const summaryOf = (p: Row, max?: number): string => p.summary || excerpt(p.body, max);
@@ -42,12 +43,55 @@ const itemRow = (i: Row) => html`<li><a class="item" href="${itemPath(i)}">${ite
   ${i.release_version && html`<p class="meta">버전 ${i.release_version} · ${i.os}</p>`}</div></a></li>`;
 const degree = (n: number) => `${n.toFixed(1).replace("-", "−")}°`;
 /** 지금 날씨 요약. 관측과 예보를 섞지 않고, 기준 시각과 출처를 함께 적는다 */
-const weatherRow = (i: Row, w: Weather) => html`<li><a class="item" href="${itemPath(i)}">${itemIcon(i)}<div><h3>${i.name}</h3>
-  <p class="now"><b>${degree(w.temp)}</b> ${w.station}${w.rain && html` · ${w.rain}`}</p>
-  <p>${w.diff !== null && (Math.abs(w.diff) < 0.05 ? "최근 10년 이맘때 평균과 같습니다." : `최근 10년 이맘때 평균보다 ${Math.abs(w.diff).toFixed(1)}° ${w.diff > 0 ? "높습니다" : "낮습니다"}.`)}
-  ${(w.max !== null || w.min !== null) && html`<span class="fcst">오늘 예보 ${[w.min !== null && `최저 ${degree(w.min)}`, w.max !== null && `최고 ${degree(w.max)}`].filter(Boolean).join(", ")}</span>`}</p>
-  <p class="meta"><span>${kst(w.at).slice(11)} 관측</span><span>자료: 기상청 초단기실황·단기예보</span></p></div></a></li>`;
+function weatherTile(i: Row, w: Weather, cls: string): Html {
+  const range = w.min !== null && w.max !== null && w.max > w.min ? { min: w.min, max: w.max } : null;
+  // 예보 범위를 벗어난 관측도 막대 안에 둔다
+  const at = range && Math.round(Math.min(1, Math.max(0, (w.temp - range.min) / (range.max - range.min))) * 20) * 5;
+  return html`<li class="tile now ${cls}"><a href="${itemPath(i)}"><p class="label">${w.station}${w.rain && html` · ${w.rain}`}</p>
+    <p class="temp">${degree(w.temp)}</p>
+    <p class="diff">${w.diff !== null && (Math.abs(w.diff) < 0.05 ? "최근 10년 이맘때 평균과 같습니다." : `최근 10년 이맘때 평균보다 ${Math.abs(w.diff).toFixed(1)}° ${w.diff > 0 ? "높습니다" : "낮습니다"}.`)}</p>
+    ${(w.max !== null || w.min !== null) && html`<div class="fcst">${range && html`<svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect y="2" width="100" height="4" rx="2"/><rect class="dot" x="${Math.min(96, Math.max(0, at! - 2))}" width="4" height="8" rx="2"/></svg>`}<span class="sr">오늘 예보 </span>${w.min !== null && html`<span>최저 ${degree(w.min)}</span>`}${w.max !== null && html`<span>최고 ${degree(w.max)}</span>`}</div>`}
+    <p class="src">${kst(w.at).slice(11)} 관측, 기상청 초단기실황·단기예보</p></a></li>`;
+}
+
+/** 서비스 하나를 그림과 대표 콘텐츠 하나로 보여 준다 */
+function serviceTile(i: Row, h: Highlight | undefined, name: string | null, cls: string, big = false): Html {
+  return html`<li class="tile ${name ? "pic" : "plain"} ${cls}"><a href="${h ? h.href : itemPath(i)}">${name ? scene(name, big) : itemIcon(i, 44)}
+    <div class="cap"><p class="label">${i.name}</p><h3>${h ? h.title : i.tagline}</h3>${h?.text && html`<p class="txt">${h.text}</p>`}${h?.note && html`<p class="src">${h.note}</p>`}</div></a></li>`;
+}
+
+/** 빈칸이 남지 않게 마지막 줄의 타일을 넓힌다. 앞의 숫자는 PC(4칸), 뒤는 모바일(2칸) */
+function spans(n: number, beside: number): string[] {
+  const wide = (k: number, count: number) => (count === 1 ? 4 : count === 2 || (count === 3 && k === 0) ? 2 : 1);
+  return Array.from({ length: n }, (_, k) => {
+    const m = n % 2 === 1 && k === 0 ? " m2" : "";
+    if (k < beside) return (n >= 4 ? "" : n === 1 ? "s2 tall" : n === 2 || k === 0 ? "s2" : "") + m;
+    const rest = n - beside;
+    const last = rest % 4 || 4;
+    const inLast = k - beside - (rest - last);
+    return (inLast >= 0 && last < 4 ? `s${wide(inLast, last)}` : "") + m;
+  });
+}
+
+/** 홈 첫 화면의 타일 보드. 큰 타일은 날씨이고, 그 옆과 아래에 나머지 서비스가 온다 */
+function board(d: HomeData): Html {
+  const top = new Map(d.showcase.map((e) => [e.item.id, e.highlights[0]]));
+  const items = [...d.today, ...d.showcase.map((e) => e.item).filter((i) => !d.today.some((x) => x.id === i.id))];
+  const hero = items.find((i) => i.seed_key === "service:weather");
+  const small = items.filter((i) => i !== hero);
+  const n = small.length + (hero && d.weather ? 1 : 0);
+  const cls = spans(n, hero ? Math.min(4, n) : 0);
+  return html`<section class="board-wrap"><header class="sr"><h2>오늘의 날씨와 시장</h2></header><ul class="board">
+    ${hero && serviceTile(hero, top.get(hero.id), weatherScene(d.weather), n ? "big" : "big full", true)}
+    ${hero && d.weather && weatherTile(hero, d.weather, cls.shift()!)}
+    ${small.map((i, k) => serviceTile(i, top.get(i.id), sceneOf(i), cls[k]!))}</ul></section>`;
+}
 const itemList = (items: Row[]) => html`<ul class="items">${items.map(itemRow)}</ul>`;
+/** 그림이 있는 큰 카드. 서비스와 다운로드 목록에 쓴다 */
+const itemCards = (items: Row[]) => html`<ul class="cards">${items.map((i) => {
+  const name = sceneOf(i);
+  return html`<li><a class="card" href="${itemPath(i)}"><div class="ph">${name ? scene(name) : itemIcon(i, 88)}</div><div class="card-text">${name && itemIcon(i, 44)}<div><h2>${i.name}</h2><p>${i.tagline}</p>${i.release_version && html`<p class="meta">버전 ${i.release_version} · ${i.os}</p>`}</div></div></a></li>`;
+})}</ul>`;
 
 const section = (title: string, more: string, body: Html) =>
   html`<section class="block"><header class="block-head"><h2>${title}</h2>${more && html`<a href="${more}">모두 보기</a>`}</header>${body}</section>`;
@@ -57,15 +101,18 @@ const highlightList = (list: Highlight[]) => html`<ul class="highlights">${list.
   (h) => html`<li><a href="${h.href}"><h4>${h.title}</h4>${h.text && html`<p>${h.text}</p>`}${h.note && html`<p class="meta">${h.note}</p>`}</a></li>`,
 )}</ul>`;
 const showcaseList = (entries: ShowcaseEntry[]) => html`<div class="showcase">${entries.map(
-  ({ item: i, highlights }) => html`<article><header>${itemIcon(i, 40)}<div><h3><a href="${itemPath(i)}">${i.name}</a></h3><p class="meta">${i.access_note || i.tagline}</p></div></header>${highlightList(highlights)}</article>`,
+  ({ item: i, highlights }) => html`<article${highlights.length > MAX_HIGHLIGHTS && html` class="wide"`}><header>${itemIcon(i, 40)}<div><h3><a href="${itemPath(i)}">${i.name}</a></h3><p class="meta">${i.access_note || i.tagline}</p></div></header>${highlightList(highlights)}${highlights.length > MAX_HIGHLIGHTS && html`<a class="more" href="${itemPath(i)}">${i.name} 콘텐츠 모두 보기</a>`}</article>`,
 )}</div>`;
 
 // ---------- 홈 ----------
 export function homePage(d: HomeData): View {
   const [main, ...subs] = d.featured;
+  // 보드에 이미 나온 첫 콘텐츠는 아래 목록에서 뺀다
+  const boardOn = d.today.length > 0;
+  const more = boardOn ? d.showcase.map((e) => ({ ...e, highlights: e.highlights.slice(1) })).filter((e) => e.highlights.length > 0) : d.showcase;
   // 자료가 없는 블록은 접는다
   const blocks: Record<BlockKey, Html | false | undefined> = {
-    showcase: d.showcase.length > 0 && section("서비스에서 만나는 이야기", "/services", showcaseList(d.showcase)),
+    showcase: more.length > 0 && section("서비스에서 만나는 이야기", "/services", showcaseList(more)),
     featured:
       main &&
       html`<section class="lead${main.cover_id ? "" : " no-cover"}${subs.length ? "" : " alone"}" aria-label="추천 글">
@@ -73,7 +120,7 @@ export function homePage(d: HomeData): View {
         ${subs.length > 0 && html`<ul class="lead-subs">${subs.map((p) => html`<li><a href="${postPath(p)}">${cover(p)}<div><h3>${p.title}</h3>${!p.cover_id && html`<p class="sum">${summaryOf(p, 80)}</p>`}${meta(p)}</div></a></li>`)}</ul>`}
       </section>`,
     latest: d.latest.length > 0 && section("최신 이야기", "/stories", storyList(d.latest)),
-    today: d.today.length > 0 && section("오늘의 날씨와 시장", "", html`<ul class="items">${d.today.map((i) => (i.slug === "weather" && d.weather ? weatherRow(i, d.weather) : itemRow(i)))}</ul>`),
+    today: boardOn && board(d),
     series:
       d.series.length > 0 &&
       section("연재 시리즈", "/series", html`<div class="series-grid">${d.series.map(
@@ -188,7 +235,7 @@ export function seriesPage(s: Row, posts: Row[]): View {
 // ---------- 서비스·다운로드 ----------
 export function itemsPage(kind: Kind, items: Row[]): View {
   const lead = kind === "service" ? "누니가 직접 만들어 운영하는 웹 서비스입니다." : "내 컴퓨터에 설치해서 쓰는 프로그램입니다.";
-  return { title: KIND[kind].label, canonical: KIND[kind].path, body: wrap(html`${head(KIND[kind].label, lead)}${items.length ? itemList(items) : empty("준비 중입니다.")}`) };
+  return { title: KIND[kind].label, canonical: KIND[kind].path, body: wrap(html`${head(KIND[kind].label, lead)}${items.length ? itemCards(items) : empty("준비 중입니다.")}`) };
 }
 
 function installGuide(i: Row): Html | false {
@@ -226,7 +273,7 @@ export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: R
     title: i.name,
     description: i.tagline,
     canonical: o.preview ? undefined : itemPath(i),
-    body: html`${o.preview}<div class="wrap page item-page">
+    body: html`${o.preview}<div class="wrap page item-page">${sceneOf(i) && html`<div class="banner">${scene(sceneOf(i)!, true)}</div>`}
       <header class="item-head">${itemIcon(i, 80)}<div><h1>${i.name}</h1><p>${i.tagline}</p>
         ${service && i.public_url && html`<a class="btn primary" href="${i.public_url}">바로 열기</a>`}</div></header>
       ${facts.some(([, v]) => v) && html`<dl class="facts">${facts.filter(([, v]) => v).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`}

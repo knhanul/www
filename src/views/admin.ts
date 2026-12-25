@@ -256,7 +256,7 @@ export function itemForm(o: { session: Session; kind: Kind; item: Row; shots: Ro
             : input("os", "운영체제", i.os, { hint: "예: Windows 10/11 (x64)", max: 100 })
         }
         ${editor("description", i.description ?? "", 8, "소개")}
-        ${service && html`${area("highlights", "대표 콘텐츠", i.highlights, 5)}<p class="hint">홈과 이야기 목록에 나옵니다. 한 줄에 하나씩 ‘제목 | 설명 | 주소’로 적고, 주소를 비우면 서비스 주소가 열립니다.${i.seed_key === "service:weather" && " 날씨 이야기는 여기에 적지 않아도 날씨 서비스에서 자동으로 받아 옵니다."}</p>`}
+        ${service && html`${area("highlights", "대표 콘텐츠", i.highlights, 5)}<p class="hint">홈과 이야기 목록에 나옵니다. 한 줄에 하나씩 ‘제목 | 설명 | 주소 | 덧붙임’으로 적습니다. 주소를 비우면 서비스 주소가 열리고, 덧붙임은 작은 글씨로 나옵니다.${i.seed_key === "service:weather" && " 날씨 이야기는 여기에 적지 않아도 날씨 서비스에서 자동으로 받아 옵니다."}</p>`}
         ${!service && html`${area("install_guide", "설치 방법", i.install_guide)}${area("terms", "사용 조건", i.terms)}`}
         <div class="two">${input("access_note", "이용 안내", i.access_note, { hint: "예: 로그인이 필요합니다" })}${input("contact_url", "문의 주소", i.contact_url, { type: "url", max: 500 })}</div>
         ${imagePicker("icon_id", i.icon_id, "아이콘")}${i.icon_path && !i.icon_id && html`<p class="hint">지금은 공식 로고를 쓰고 있습니다. 이미지를 고르면 바뀝니다.</p>`}

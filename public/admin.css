@@ -48,7 +48,7 @@
 
 @media (max-width: 860px) {
   .admin { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 12px; }
-  .admin-nav { position: static; flex-direction: row; overflow-x: auto; margin: 0 -18px; padding: 0 18px 4px; }
+  .admin-nav { position: static; flex-direction: row; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; }
   .post-form { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {

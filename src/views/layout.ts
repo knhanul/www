@@ -45,10 +45,25 @@ export const ADMIN_NAV: [string, string, Perm][] = [
   ["/admin/disk", "디스크 정리", "system"],
 ];
 
+const line = (d: string) => raw(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`);
 export const icon = {
   search: raw(`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>`),
+  home: line("M4 11l8-7 8 7v9h-5v-6H9v6H4z"),
+  story: line("M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-5a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h5z"),
+  grid: line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),
+  down: line("M12 4v11m-5-5 5 5 5-5M5 20h14"),
+  user: line("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-5 4-7 8-7s7 2 8 7"),
   menu: raw(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`),
 };
+
+/** 모바일 화면 아래에 늘 보이는 메뉴 */
+const DOCK = [
+  ["/", "홈", icon.home],
+  ["/stories", "이야기", icon.story],
+  ["/services", "서비스", icon.grid],
+  ["/downloads", "다운로드", icon.down],
+  ["/me", "내 계정", icon.user],
+] as const;
 
 export const csrf = (s: Session | null) => html`<input type="hidden" name="_csrf" value="${s?.csrf}">`;
 
@@ -81,7 +96,7 @@ export function layout(v: View, env: Env): Html {
     ...(v.ogImage ? { image: origin + v.ogImage } : {}),
   };
   return html`<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
 ${
   v.canonical && !isAdmin
@@ -110,7 +125,7 @@ ${jsonld && raw(`<script type="application/ld+json">${JSON.stringify(jsonld).rep
 <header class="top"><div class="wrap top-in">
   <a class="logo" href="/"><img src="${env.asset("brand/nuni_logo.svg")}" alt="누니 홈" width="81" height="36"></a>
   <nav class="nav" aria-label="주요 메뉴">${links}</nav>
-  <div class="top-right"><a class="icon-link" href="/search" aria-label="검색">${icon.search}</a>${account(env)}
+  <div class="top-right"><form class="top-search" action="/search" role="search">${icon.search}<input type="search" name="q" aria-label="포탈 검색" placeholder="글, 서비스, 프로그램" maxlength="100"></form><a class="icon-link" href="/search" aria-label="검색">${icon.search}</a>${account(env)}
     <details class="pop menu"><summary aria-label="메뉴">${icon.menu}</summary><nav class="pop-body" aria-label="모바일 메뉴">${links}</nav></details>
   </div>
 </div></header>
@@ -126,6 +141,12 @@ ${
   <p>${TAGLINE}</p>
   <nav aria-label="바닥글"><a href="/about">누니 소개</a><a href="/rss.xml">RSS</a><a href="https://github.com/knhanul" rel="noopener">GitHub</a></nav>
 </div></footer>
+${
+  !isAdmin &&
+  html`<nav class="dock" aria-label="아래쪽 메뉴">${DOCK.map(
+    ([href, label, svg]) => html`<a href="${href}"${raw((href === "/" ? env.path === "/" : env.path.startsWith(href)) ? ` aria-current="page"` : "")}>${svg}${label}</a>`,
+  )}</nav>`
+}
 </body></html>`;
 }
 

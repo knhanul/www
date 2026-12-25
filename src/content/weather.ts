@@ -79,6 +79,27 @@ export function readOnThisDay(body: any, station: string, now: number): WeatherS
   return s ? [{ title: `${month}월 ${date}일, ${STATIONS[station]}의 지난 날씨`, text: s.text.trim(), note: "기상청 관측, 1970년부터" }] : [];
 }
 
+/** 오늘과 기온 흐름이 가장 닮은 지난날. 이른 새벽처럼 비교할 시각이 모자라면 서비스가 찾지 않는다 */
+export function readSimilar(body: any, station: string, now: number): WeatherStory[] | null {
+  if (typeof body?.ok !== "boolean" || String(body.station?.id) !== station || body.date !== day(now)) return null;
+  const best = body.top?.[0];
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(best?.date));
+  const last = number(body.hoursUsed?.at?.(-1), 0, 23);
+  const gap = number(best?.rmse, 0, 30);
+  if (!body.ok || !m || last === null || gap === null) return [];
+  return [{ title: `오늘과 닮은 날은 ${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일`, text: `오늘 0시부터 ${last}시까지의 기온 흐름이 가장 비슷했던 날입니다. 같은 시각의 기온 차이는 ${gap}℃ 안팎입니다.`, note: `기상청 관측, ${STATIONS[station]}` }];
+}
+
+/** 관측 통계로 답하는 질문. 앱과 같이 가장 오래된 기준 연대와 견준 문장을 먼저 쓰고, 자료가 모자란 질문은 뺀다 */
+export function readQuestions(body: any, station: string): WeatherStory[] | null {
+  if (body?.ok !== true || String(body.station?.station_id) !== station || !Array.isArray(body.cards)) return null;
+  return body.cards.flatMap((c: any) => {
+    const title = line(c?.q, 120);
+    const text = c?.deltaLong?.available === true ? line(c.textLong, 500) : c?.delta?.available === true ? line(c.text, 500) : null;
+    return title && text ? [{ title, text, note: `기상청 관측, ${STATIONS[station]}` }] : [];
+  }).slice(0, 3);
+}
+
 export type WeatherSource = ReturnType<typeof createWeather>;
 
 export function createWeather(baseUrl: string | null, log: (m: string) => void = () => {}) {
@@ -128,12 +149,14 @@ export function createWeather(baseUrl: string | null, log: (m: string) => void =
     6 * 3600_000,
     (_v, now, readAt) => sameDay(now, readAt),
   );
+  const similar = remember("similar", (id) => `/api/rt/similar?station=${id}&day=today`, readSimilar, 30 * 60_000, (_v, now, readAt) => sameDay(now, readAt) && now - readAt < MAX_AGE_MS);
+  const questions = remember("questions", (id) => `/api/stats/highlights?station=${id}`, readQuestions, 6 * 3600_000, (_v, now, readAt) => sameDay(now, readAt));
   return {
     get,
-    /** 오늘의 이야기와 같은 날짜의 지난 기록. 받지 못한 쪽은 빠진다 */
+    /** 오늘의 이야기, 닮은 날, 같은 날짜의 지난 기록, 질문으로 보는 날씨. 받지 못한 쪽은 빠진다 */
     async stories(station: string): Promise<WeatherStory[]> {
-      const [today, past] = await Promise.all([stories(station), onThisDay(station)]);
-      return [...(today ?? []), ...(past ?? [])];
+      const parts = await Promise.all([stories(station), similar(station), onThisDay(station), questions(station)]);
+      return parts.flatMap((p) => p ?? []);
     },
   };
 }

@@ -5,14 +5,15 @@ import { DEFAULT_STATION, STATIONS, type Weather, type WeatherSource } from "./w
 import { latestStories } from "./community.ts";
 import { latestPublic, publicByIds, publicSeries, seriesPosts } from "./posts.ts";
 
+/** 처음 순서. 글보다 웹서비스의 콘텐츠가 먼저 나온다 */
 export const BLOCKS = {
-  showcase: "서비스 대표 콘텐츠",
-  featured: "대표 글과 보조 글",
-  latest: "최신 이야기",
   today: "날씨 요약과 스톡 바로가기",
-  series: "연재 시리즈",
+  showcase: "서비스 대표 콘텐츠",
   services: "서비스",
   downloads: "다운로드",
+  featured: "대표 글과 보조 글",
+  latest: "최신 이야기",
+  series: "연재 시리즈",
   community: "회원이 보내온 글",
 } as const;
 export type BlockKey = keyof typeof BLOCKS;

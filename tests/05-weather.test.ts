@@ -4,6 +4,7 @@ import { after, describe, it } from "node:test";
 import { sampleNow, startFakeWeather } from "../dev/fake-weather.ts";
 import { loadConfig } from "../src/config.ts";
 import { createWeather, readWeather } from "../src/content/weather.ts";
+import { weatherScene } from "../src/views/scenes.ts";
 import { startTestApp } from "./support/harness.ts";
 
 const weather = await startFakeWeather();
@@ -16,15 +17,16 @@ const NOON = Date.parse("2026-12-25T12:20:00+09:00");
 describe("홈의 날씨 요약", () => {
   it("관측 시각과 출처를 함께 보여 주고, 다시 열 때 매번 물어보지 않는다", async () => {
     const html = block(await guest.text("/"));
-    assert.match(html, /<b>−3\.2°<\/b> 서울 · 눈날림/);
+    assert.match(html, /서울 · 눈날림<\/p>\s*<p class="temp">−3\.2°/);
+    assert.match(html, /scenes\/weather-snow\.svg/);
     assert.match(html, /최근 10년 이맘때 평균보다 2\.4° 낮습니다/);
-    assert.match(html, /오늘 예보 최저 −7\.0°, 최고 1\.0°/);
+    assert.match(html, /오늘 예보 <\/span><span>최저 −7\.0°<\/span><span>최고 1\.0°/);
     assert.match(html, /\d{2}:00 관측/);
     assert.match(html, /기상청/);
     // 스톡은 공개 자료가 없으므로 바로가기만 있다
     assert.match(html, /이야기가 있는 스톡/);
     await guest.text("/");
-    assert.deepEqual(weather.requests.filter((u) => u.includes("/rt/")).sort(), ["/api/rt/now?station=108", "/api/rt/stories?station=108"]);
+    assert.deepEqual(weather.requests.filter((u) => u.includes("/rt/")).sort(), ["/api/rt/now?station=108", "/api/rt/similar?station=108&day=today", "/api/rt/stories?station=108"]);
   });
   it("운영자가 지점을 바꾼다", async () => {
     const admin = t.browser();
@@ -88,5 +90,16 @@ describe("날씨를 믿을 수 없을 때", () => {
     assert.throws(() => loadConfig({ DATABASE_URL: "x", WEATHER_API_URL: "ftp://x" }), /WEATHER_API_URL/);
     assert.equal(loadConfig({ DATABASE_URL: "x", WEATHER_API_URL: "off" }).weatherUrl, null);
     assert.equal(await createWeather(null).get("108"), null);
+  });
+});
+
+describe("날씨 그림", () => {
+  it("비와 눈은 관측에 있을 때만 그리고, 관측이 없으면 낮과 밤만 나눈다", () => {
+    const w = (rain: string | null) => ({ station: "서울", at: new Date(NOON), temp: 1, rain, max: null, min: null, diff: null });
+    const night = new Date("2026-12-25T21:00:00+09:00");
+    assert.equal(weatherScene(w("비/눈"), night), "weather-snow");
+    assert.equal(weatherScene(w("빗방울"), night), "weather-rain");
+    assert.equal(weatherScene(w(null), new Date(NOON)), "weather-day");
+    assert.equal(weatherScene(null, night), "weather-night");
   });
 });
