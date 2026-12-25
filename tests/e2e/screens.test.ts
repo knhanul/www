@@ -51,12 +51,15 @@ const MEMBER: Record<string, string> = {
   "member-story": "/stories/play-music-all-day", "member-new": "/together/new?kind=bug&item=nunu-player", "member-returned": `/together/${await contribution("지난주와")}`,
   "member-edit": `/together/${await contribution("스캔한")}/edit`, "member-report": `/report?kind=comment&id=${reported}`, "member-me": "/me",
 };
+await t.ctx.monitor.check();
+const sampleProject = (await t.pool.query(`SELECT id FROM projects WHERE service = 'sample-app'`)).rows[0].id as number;
 const ADMIN: Record<string, string> = {
   "admin-home": "/admin", "admin-posts": "/admin/posts", "admin-post": `/admin/posts/${await id("posts", "play-music-all-day")}`, "admin-preview": `/admin/posts/${await id("posts", "draft-sample")}/preview`,
   "admin-community": "/admin/community", "admin-community-all": "/admin/community?view=all", "admin-community-post": `/admin/community/${await contribution("예약 시간이")}`,
   "admin-series": "/admin/series", "admin-blocks": "/admin/home", "admin-services": "/admin/services", "admin-service": `/admin/items/${await id("items", "pops")}`,
   "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users",
   "admin-moa": "/admin/moa", "admin-moa-post": `/admin/posts/${await id("posts", "waiting-files")}`, "admin-moa-preview": `/admin/posts/${await id("posts", "waiting-files")}/preview`,
+  "admin-links": "/admin/links", "admin-link-new": "/admin/links/new", "admin-projects": "/admin/projects", "admin-project": `/admin/projects/${sampleProject}`, "admin-project-edit": `/admin/projects/${sampleProject}/edit`, "admin-server": "/admin/server",
   "admin-disk": "/admin/disk", "admin-disk-preview": "/admin/disk/preview/docker-images", "admin-disk-run": "/admin/disk/runs/20261220-050000-ab12",
 };
 
@@ -193,6 +196,37 @@ describe("운영자 작업 흐름", () => {
     const [dl] = await Promise.all([guest.waitForEvent("download"), guest.getByRole("link", { name: "test-only.exe 받기" }).click()]);
     assert.equal(fs.readFileSync(await dl.path(), "utf8"), "MZ test only");
     await ctx.close();
+  });
+  it("관리 링크를 넣고 순서를 바꾸고, 프로젝트의 작업을 끝낸다", async () => {
+    for (const width of [1280, 390]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+      await login(ctx, "admin");
+      const page = await ctx.newPage();
+      const errors = watch(page);
+      page.on("dialog", (d) => void d.accept());
+      await page.goto(`${t.origin}/admin/links/new`);
+      await page.getByLabel("이름", { exact: true }).fill(`새 링크 ${width}`);
+      await page.getByLabel(/^주소/).fill(`https://new.example.com/${width}`);
+      await page.getByLabel("분류", { exact: true }).fill("서버");
+      await page.getByRole("button", { name: "저장" }).click();
+      const names = () => page.locator("section", { has: page.getByRole("heading", { name: "서버", exact: true }) }).locator("li > div > a").allTextContents();
+      const before = await names();
+      assert.equal(before.at(-1), `새 링크 ${width}`);
+      await page.locator("li", { hasText: `새 링크 ${width}` }).getByRole("button", { name: "위로" }).click();
+      await page.getByRole("button", { name: "순서 저장" }).click();
+      await page.waitForLoadState();
+      assert.equal((await names()).at(-2), `새 링크 ${width}`);
+      await page.getByRole("button", { name: `새 링크 ${width} 즐겨찾기` }).click();
+      await page.locator("section", { has: page.getByRole("heading", { name: "즐겨찾기" }) }).getByText(`새 링크 ${width}`).waitFor();
+      await page.goto(`${t.origin}/admin/projects/${sampleProject}`);
+      await page.getByLabel("새 작업").fill(`브라우저 작업 ${width}`);
+      await page.locator("#tasks").getByRole("button", { name: "추가" }).click();
+      await page.locator("li", { hasText: `브라우저 작업 ${width}` }).getByRole("button", { name: "완료" }).click();
+      await page.getByText(/끝낸 작업/).click();
+      await page.locator("details li", { hasText: `브라우저 작업 ${width}` }).getByRole("button", { name: "되돌리기" }).waitFor();
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
   });
   it("설치 파일 여러 개를 끌어다 놓으면 버전별 초안으로 묶인다", async () => {
     for (const [width, slug] of [[1280, "nunu-player"], [390, "pdf-compare"]] as [number, string][]) {

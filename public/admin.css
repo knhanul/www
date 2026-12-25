@@ -103,3 +103,21 @@ details.panel > summary { cursor: pointer; }
 .drop-list li > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .has-forms main .drop-list input, .is-admin main .drop-list input { width: 150px; }
 .hint.warn { color: #a42525; }
+
+/* 관리 링크, 프로젝트, 서버 상태 */
+.link-url { word-break: break-all; }
+.star[aria-pressed="true"] { color: #a15c00; }
+.ops-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 20px; margin-top: 10px; }
+.ops-facts dt { color: var(--muted); font-size: 13px; }
+.ops-facts dd { font-weight: 600; overflow-wrap: anywhere; }
+.ops-facts dd.hint { font-weight: 400; }
+.ops-facts a { color: var(--blue); }
+.ops-note { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); white-space: pre-line; overflow-wrap: anywhere; }
+.panel > details { margin-top: 12px; }
+.panel > details > summary { cursor: pointer; font-weight: 600; }
+.panel > .rows + .hint, .panel > details + .hint { margin-top: 12px; }
+.containers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; font-size: 14px; max-width: 50%; }
+@media (max-width: 600px) {
+  .rows.links > li > div { flex: 1 1 100%; }
+  .containers { justify-content: flex-start; max-width: none; }
+}

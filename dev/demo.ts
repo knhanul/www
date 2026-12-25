@@ -33,4 +33,5 @@ await migrate(pool, console.log);
 await seed(pool, console.log);
 await demoSeed(pool, ctx.storage);
 await app.listen({ host, port });
+ctx.monitor.start();
 console.log(`\n누니 포탈 개발 화면: ${origin}\n로그인은 개발용입니다. 전체 관리자·작성자·회원 중에서 고르면 됩니다.`);
