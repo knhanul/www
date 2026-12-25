@@ -20,6 +20,8 @@ export interface Config {
   databaseUrl: string;
   dataDir: string;
   maxReleaseBytes: number;
+  /** 배포 파일의 원본을 둘 폴더(NAS). null 이면 DATA_DIR 에만 둔다 */
+  releaseArchiveDir: string | null;
   sessionSecret: string;
   issuer: string;
   oidc: OidcConfig | null;
@@ -29,8 +31,6 @@ export interface Config {
   diskSocket: string | null;
   /** n8n 이 서버 안에서 운영 API 를 부를 때 쓰는 토큰. 비우면 그 API 를 닫는다 */
   opsToken: string;
-  /** 프로그램을 가져올 누니 저장소. null 이면 연결하지 않는다 */
-  repo: { url: string; key: string } | null;
   log: boolean;
 }
 
@@ -70,11 +70,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const opsToken = get("OPS_TOKEN");
   if (opsToken && opsToken.length < 32) errors.push("OPS_TOKEN 은 32자 이상이어야 합니다");
-  const repoUrl = get("REPO_URL", "https://repo.nuni.co.kr").replace(/\/+$/, "");
-  const repoKey = get("REPO_API_KEY");
-  if (repoKey && repoKey.length < 32) errors.push("REPO_API_KEY 는 32자 이상이어야 합니다");
-  // 키를 실어 보내므로 운영에서는 https 만 쓴다
-  if (repoKey && !(URL.canParse(repoUrl) && (secure ? /^https:/ : /^https?:/).test(repoUrl))) errors.push("REPO_URL 은 https 주소여야 합니다");
   if (errors.length) throw new Error(`설정 오류: ${errors.join("; ")}`);
 
   return {
@@ -85,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: get("TRUST_PROXY") === "1",
     databaseUrl,
     dataDir: path.resolve(get("DATA_DIR", "./var/data")),
+    releaseArchiveDir: get("RELEASE_ARCHIVE_DIR") ? path.resolve(get("RELEASE_ARCHIVE_DIR")) : null,
     maxReleaseBytes: Number(get("MAX_RELEASE_MB", "1024")) * 1024 * 1024,
     sessionSecret,
     issuer,
@@ -92,7 +88,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     weatherUrl,
     diskSocket: get("DISK_AGENT_SOCKET") || null,
     opsToken,
-    repo: repoKey ? { url: repoUrl, key: repoKey } : null,
     log: get("LOG", "1") !== "0",
   };
 }

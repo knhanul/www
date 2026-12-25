@@ -24,7 +24,7 @@ export interface StoredImage {
   sha256: string;
 }
 
-export const RELEASE_EXTENSIONS = [".exe", ".msi", ".msix", ".zip", ".7z", ".apk"];
+export const RELEASE_EXTENSIONS = [".exe", ".msi", ".msix", ".zip", ".7z", ".apk", ".pdf"];
 const MAGIC: Record<string, Buffer> = {
   ".exe": Buffer.from("MZ"),
   ".msi": Buffer.from("d0cf11e0a1b11ae1", "hex"),
@@ -32,6 +32,7 @@ const MAGIC: Record<string, Buffer> = {
   ".zip": Buffer.from("PK\x03\x04", "latin1"),
   ".apk": Buffer.from("PK\x03\x04", "latin1"),
   ".7z": Buffer.from("377abcaf271c", "hex"),
+  ".pdf": Buffer.from("%PDF"),
 };
 
 // 글에 붙이는 문서. 실행 파일이 들어갈 수 있는 압축 파일은 다운로드 메뉴의 검토를 거쳐야 하므로 받지 않는다.

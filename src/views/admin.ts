@@ -6,7 +6,8 @@ import type { Row } from "../db.ts";
 import { html, raw, type Html } from "../lib/html.ts";
 import type { DiskStatus } from "../ops/disk.ts";
 import { STATIONS } from "../content/weather.ts";
-import { DOCUMENT_EXTENSIONS, MAX_DOCUMENT_BYTES } from "../lib/storage.ts";
+import { DOCUMENT_EXTENSIONS, MAX_DOCUMENT_BYTES, RELEASE_EXTENSIONS } from "../lib/storage.ts";
+import { fileKind, isPrerelease } from "../lib/release-name.ts";
 import { fileSize, kst, kstDate, toKstInput } from "../lib/text.ts";
 import { csrf, type View } from "./layout.ts";
 import { postPath } from "./public.ts";
@@ -26,6 +27,7 @@ export function postState(p: Row): Html {
 }
 const itemState = (i: Row): Html => ({ draft: badge("초안"), hidden: badge("비공개", "gray"), published: badge("공개", "green") })[i.status as "draft"];
 const RELEASE_STATE: Record<string, [string, string]> = { draft: ["초안", ""], review: ["검토 중", "amber"], published: ["공개", "green"], withdrawn: ["배포 중지", "red"] };
+const pre = (version: string) => isPrerelease(version) && badge("시험판", "amber");
 const releaseState = (r: Row) => badge(...RELEASE_STATE[r.status]!);
 
 // ---------- 할 일 ----------
@@ -222,7 +224,7 @@ export function itemList(o: { session: Session; kind: Kind; items: Row[] }): Vie
   return {
     title: KIND[o.kind].label,
     admin: base,
-    body: html`<div class="admin-head"><h1>${KIND[o.kind].label}</h1><div class="more-actions">${o.kind === "download" && html`<a class="btn" href="${base}/repo">저장소에서 가져오기</a>`}<a class="btn primary" href="${base}/new">${o.kind === "service" ? "서비스 추가" : "프로그램 추가"}</a></div></div>
+    body: html`<div class="admin-head"><h1>${KIND[o.kind].label}</h1><a class="btn primary" href="${base}/new">${o.kind === "service" ? "서비스 추가" : "프로그램 추가"}</a></div>
       <form method="post" action="${base}/order" data-guard>${csrf(o.session)}<ul class="rows panel" data-sortable>${o.items.map(
         (i) => html`<li><input type="hidden" name="id" value="${i.id}"><div><a href="/admin/items/${i.id}">${i.name}</a><p class="hint">${o.kind === "service" ? i.public_url || "주소 없음" : i.release_version ? `기본 버전 ${i.release_version}` : "설치 파일 없음"}</p></div>${itemState(i)}${mover}</li>`,
       )}</ul>${o.items.length > 1 && html`<button class="btn">순서 저장</button>`}</form>`,
@@ -235,7 +237,7 @@ const input = (name: string, label: string, value: string, o: { hint?: string; t
   html`<label class="field"><span class="label">${label}</span><input name="${name}" type="${o.type ?? "text"}" value="${value}" maxlength="${o.max ?? 200}"${attr(o.required, "required")}>${o.hint && html`<span class="hint">${o.hint}</span>`}</label>`;
 const shotRow = (s: { id: string; alt: string }) => html`<li><img src="${s.id ? `/media/${s.id}` : ""}" alt=""><input type="hidden" name="shot_id" value="${s.id}"><input name="shot_alt" value="${s.alt}" placeholder="무엇이 보이는 화면인지" aria-label="화면 설명" maxlength="200"${attr(s.id, "required")}><button type="button" class="btn sm" data-remove>빼기</button></li>`;
 
-export function itemForm(o: { session: Session; kind: Kind; item: Row; shots: Row[]; releases: Release[]; errors?: string[]; saved?: boolean }): View {
+export function itemForm(o: { session: Session; kind: Kind; item: Row; shots: Row[]; releases: Release[]; maxBytes?: number; errors?: string[]; saved?: boolean }): View {
   const i = o.item;
   const s = o.session;
   const base = `/admin${KIND[o.kind].path}`;
@@ -264,7 +266,7 @@ export function itemForm(o: { session: Session; kind: Kind; item: Row; shots: Ro
           <button type="button" class="btn sm" data-pick>화면 이미지 추가</button><input type="file" accept="image/*" multiple hidden><p class="hint" data-status role="status"></p></div>
         ${area("admin_note", "운영 메모 (관리자만 봄)", i.admin_note, 2)}
         <div class="form-actions"><button class="btn primary">저장</button>${i.id && html`<a class="btn" href="/admin/items/${i.id}/preview">저장된 내용 미리보기</a>`}</div></form>
-      ${i.id && !service && releasesPanel(s, i, o.releases)}
+      ${i.id && !service && releasesPanel(s, i, o.releases, o.maxBytes ?? 0)}
       ${
         i.id &&
         html`<div class="more-actions">${i.status === "published" ? html`<a class="btn" href="${itemPath(i)}">공개 화면 보기</a>${postButton(s, `/admin/items/${i.id}/status`, "공개 중지", { name: "to", value: "hidden", confirm: "외부에서 볼 수 없게 됩니다. 계속할까요?" })}` : html`${postButton(s, `/admin/items/${i.id}/status`, "공개", { cls: "primary", name: "to", value: "published", confirm: "누구나 볼 수 있게 공개합니다. 계속할까요?" })}${postButton(s, `/admin/items/${i.id}/delete`, "지우기", { cls: "danger", confirm: "되돌릴 수 없습니다. 지울까요?" })}`}</div>`
@@ -272,9 +274,11 @@ export function itemForm(o: { session: Session; kind: Kind; item: Row; shots: Ro
   };
 }
 
-const releasesPanel = (s: Session, i: Row, releases: Release[]) => html`<section class="panel" id="releases"><h2>버전</h2>
-  ${releases.length ? html`<ul class="rows">${releases.map((r) => html`<li><div><a href="/admin/releases/${r.id}">${r.version}</a><p class="hint">${kstDate(`${r.released_on}T00:00:00+09:00`)} · 파일 ${r.files.length}개</p></div>${r.id === i.current_release_id && badge("기본", "blue")}${releaseState(r)}</li>`)}</ul>` : html`<p class="hint">등록한 버전이 없습니다.</p>`}
-  <details class="entry"${attr(!releases.length, "open")}><summary>새 버전</summary><form method="post" action="/admin/items/${i.id}/releases">${csrf(s)}
+const releasesPanel = (s: Session, i: Row, releases: Release[], maxBytes: number) => html`<section class="panel" id="releases"><h2>버전</h2>
+  ${releases.length ? html`<ul class="rows">${releases.map((r) => html`<li><div><a href="/admin/releases/${r.id}">${r.version}</a><p class="hint">${kstDate(`${r.released_on}T00:00:00+09:00`)}${r.files.length ? ` · ${r.files[0]!.filename}${r.files.length > 1 ? ` 외 ${r.files.length - 1}개` : ""}` : " · 파일 없음"}</p></div>${pre(r.version)}${r.id === i.current_release_id && badge("기본", "blue")}${releaseState(r)}</li>`)}</ul>` : html`<p class="hint">등록한 버전이 없습니다.</p>`}
+  <div class="drop" data-drop="/admin/items/${i.id}" data-max="${maxBytes}"><p><b>설치 파일을 여기에 끌어다 놓으세요</b></p><p class="hint">파일 이름에서 버전과 종류를 읽어 버전별 초안으로 묶습니다. 파일마다 최대 ${fileSize(maxBytes)}.</p><button type="button" class="btn" data-pick>파일 고르기</button><input type="file" accept="${RELEASE_EXTENSIONS.join(",")}" multiple hidden>
+    <ul class="drop-list" hidden></ul><div class="more-actions" data-go hidden><button type="button" class="btn primary" data-send>초안으로 올리기</button><button type="button" class="btn" data-cancel>취소</button></div><p class="hint" data-status role="status"></p></div>
+  <details class="entry"><summary>파일 없이 버전만 만들기</summary><form method="post" action="/admin/items/${i.id}/releases">${csrf(s)}
     <div class="two">${input("version", "버전", "", { required: true, hint: "예: 1.2.0", max: 40 })}${input("released_on", "배포일", kst(new Date()).slice(0, 10), { type: "date", required: true })}</div>${area("changelog", "달라진 점", "")}<button class="btn">초안 만들기</button></form></details></section>`;
 
 export const itemPreviewBar = (s: Session, i: Row): Html => html`<div class="preview-bar"><div><b>미리보기</b> ${itemState(i)} <a href="/admin/items/${i.id}">고치기</a></div>
@@ -288,20 +292,21 @@ export function releasePage(o: { session: Session; release: Row; files: Row[]; e
   const err = {
     nofile: "설치 파일을 먼저 올려 주세요.",
     verify: "저장된 파일이 등록할 때와 다릅니다. 공개하지 않았습니다. 초안으로 되돌려 파일을 다시 올려 주세요.",
+    archive: "NAS 의 원본을 확인하지 못해 공개하지 않았습니다. NAS 연결을 확인한 뒤 다시 시도해 주세요.",
     state: "그사이 상태가 바뀌었습니다. 지금 상태를 확인해 주세요.",
   }[o.error];
   return {
     title: `${r.name} ${r.version}`,
     admin: "/admin/downloads",
     body: html`<p class="crumb"><a href="/admin/items/${r.item_id}#releases">${r.name}</a></p>
-      <div class="admin-head"><h1>${r.version}</h1>${isCurrent && badge("기본", "blue")}${releaseState(r)}</div>${err && flash(err, "err")}
-      <section class="panel"><h2>파일</h2>${o.files.length > 0 && html`<ul class="rows">${o.files.map((f) => html`<li><div><a href="/downloads/file/${f.id}">${f.filename}</a><p class="hint">${fileSize(f.size)}${f.verified_at && ` · ${kst(f.verified_at)} 검증`}</p><code class="hash">${f.sha256}</code></div>${r.status === "draft" && postButton(s, `/admin/releases/${r.id}/files/${f.id}/delete`, "지우기", { cls: "sm danger", confirm: "이 파일을 지울까요?" })}</li>`)}</ul>`}
-        ${r.status === "draft" ? html`<form class="upload" data-upload="/admin/releases/${r.id}/files" data-max="${o.maxBytes}"><label class="field"><span class="label">설치 파일 (최대 ${fileSize(o.maxBytes)})</span><input type="file" name="file" accept=".exe,.msi,.msix,.zip,.7z,.apk" required></label>
+      <div class="admin-head"><h1>${r.version}</h1>${pre(r.version)}${isCurrent && badge("기본", "blue")}${releaseState(r)}</div>${err && flash(err, "err")}
+      <section class="panel"><h2>파일</h2>${o.files.length > 0 && html`<ul class="rows">${o.files.map((f, n) => html`<li><div><a href="/downloads/file/${f.id}">${f.filename}</a> ${n === 0 && o.files.length > 1 && badge("대표", "blue")}<p class="hint">${fileKind(f.filename).label} · ${fileSize(f.size)}${f.verified_at && ` · ${kst(f.verified_at)} 검증`}</p><code class="hash">${f.sha256}</code></div>${n > 0 && postButton(s, `/admin/releases/${r.id}/files/${f.id}/primary`, "대표로", { cls: "sm" })}${r.status === "draft" && postButton(s, `/admin/releases/${r.id}/files/${f.id}/delete`, "지우기", { cls: "sm danger", confirm: "이 파일을 지울까요?" })}</li>`)}</ul>`}
+        ${r.status === "draft" ? html`<form class="upload" data-upload="/admin/releases/${r.id}/files" data-max="${o.maxBytes}"><label class="field"><span class="label">설치 파일 (최대 ${fileSize(o.maxBytes)})</span><input type="file" name="file" accept="${RELEASE_EXTENSIONS.join(",")}" required></label>
           <label class="field"><span class="label">SHA-256 검증값 (선택)</span><input name="sha256" maxlength="64" pattern="[0-9a-fA-F]{64}" placeholder="빌드할 때 받은 값을 넣으면 대조합니다"></label><button class="btn">올리기</button><progress max="100" value="0" hidden></progress><p class="hint" data-status role="status"></p></form>` : !o.files.length && html`<p class="hint">파일이 없습니다.</p>`}</section>
       <form method="post" action="/admin/releases/${r.id}" class="panel" data-guard>${csrf(s)}${input("released_on", "배포일", r.released_on, { type: "date", required: true })}${area("changelog", "달라진 점", r.changelog, 6)}<button class="btn">저장</button></form>
       <div class="more-actions">
         ${r.status === "draft" && html`${act("review", "검토 요청", "primary")}${!r.published_at && postButton(s, `/admin/releases/${r.id}/delete`, "버전 지우기", { cls: "danger", confirm: "버전과 파일을 지웁니다. 계속할까요?" })}`}
-        ${r.status === "review" && html`${act("publish", "검증하고 공개", "primary", "파일을 다시 검증한 뒤 기본 버전으로 공개합니다. 계속할까요?")}${act("back", "초안으로")}`}
+        ${r.status === "review" && html`${act("publish", "검증하고 공개", "primary", "파일을 다시 검증한 뒤 공개합니다. 지금 기본 버전보다 낮거나 시험판이면 ‘다른 버전’에 보입니다. 계속할까요?")}${act("back", "초안으로")}`}
         ${r.status === "published" && html`${!isCurrent && act("current", "기본 버전으로 바꾸기", "primary", `방문자가 받는 기본 버전을 ${r.version}(으)로 바꿉니다. 계속할까요?`)}${act("withdraw", "배포 중지", "danger", "이 버전은 직접 주소로도 받을 수 없게 됩니다. 계속할까요?")}`}
         ${r.status === "withdrawn" && act("review", "다시 검토")}
       </div>`,
@@ -315,7 +320,7 @@ const ACTIONS: Record<string, string> = {
   "post.file_add": "첨부파일 추가", "post.file_delete": "첨부파일 삭제",
   "moa.key": "모아 연결 키 발급", "moa.disconnect": "모아 연결 끊기", "moa.receive": "모아에서 초안 받음", "moa.cancel": "모아 전송 취소", "moa.exclude": "받지 못한 파일 제외",
   "item.create": "서비스·프로그램 추가", "item.update": "서비스·프로그램 수정", "item.publish": "서비스·프로그램 공개", "item.hide": "서비스·프로그램 공개 중지", "item.delete": "서비스·프로그램 삭제", "item.order": "순서 변경",
-  "release.create": "버전 추가", "release.import": "저장소에서 버전 가져옴", "release.update": "버전 수정", "release.delete": "버전 삭제", "release.file_add": "파일 추가", "release.file_delete": "파일 삭제", "release.verify_failed": "파일 검증 실패",
+  "release.create": "버전 추가", "release.primary": "대표 파일 변경", "release.update": "버전 수정", "release.delete": "버전 삭제", "release.file_add": "파일 추가", "release.file_delete": "파일 삭제", "release.verify_failed": "파일 검증 실패",
   "community.publish": "회원 글 승인", "community.close": "회원 글에 답변", "community.return": "회원 글 돌려보냄", "community.hide": "회원 글 내림", "community.delete": "회원 글 삭제",
   "comment.public": "댓글 승인", "comment.hidden": "댓글 숨김", "report.dismiss": "신고 확인, 그대로 둠", "report.hide": "신고받은 글·댓글 내림",
   "disk.run": "디스크 정리 실행",
