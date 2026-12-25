@@ -46,6 +46,8 @@ export const ADMIN_NAV: [string, string, Perm][] = [
   ["/admin/projects", "프로젝트", "system"],
   ["/admin/server", "서버 상태", "system"],
   ["/admin/disk", "디스크 정리", "system"],
+  ["/admin/ai", "AI", "system"],
+  ["/admin/openclaw", "OpenClaw", "system"],
 ];
 
 const line = (d: string) => raw(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`);

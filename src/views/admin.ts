@@ -32,7 +32,11 @@ const releaseState = (r: Row) => badge(...RELEASE_STATE[r.status]!);
 
 // ---------- 할 일 ----------
 const diskRow = (d: DiskStatus | null) => html`<li><a href="/admin/disk">서버 디스크</a>${d ? badge(`${d.disk.percent}% 사용${d.disk.percent >= d.threshold ? ", 정리 필요" : ""}`, d.disk.percent >= d.threshold ? "red" : "green") : badge("조회 안 됨", "gray")}</li>`;
-export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[]; disk: DiskStatus | null; alerts: Row[]; checkedAt: Date | null; waiting: { contributions: number; comments: number; reports: number } | null }): View {
+function aiRow(a: Row): Html {
+  const bad = [a.failed > 0 && `실패 ${a.failed}건`, a.blocked > 0 && `차단 ${a.blocked}건`].filter(Boolean).join(", ");
+  return html`<li><div><a href="/admin/ai${bad && "#runs"}">AI 작업</a><p class="hint">${a.seen_at ? `${kst(a.seen_at)}에 마지막으로 연결` : "OpenClaw 를 아직 연결하지 않음"}</p></div>${bad ? badge(`오늘 ${bad}`, a.failed ? "red" : "amber") : a.connections ? badge("오늘 실패 없음", "green") : badge("연결 필요", "gray")}</li>`;
+}
+export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[]; disk: DiskStatus | null; alerts: Row[]; checkedAt: Date | null; waiting: { contributions: number; comments: number; reports: number } | null; ai: Row | null }): View {
   const w = o.waiting;
   const members = w ? ([["신고", w.reports, "reports", "red"], ["검토할 글", w.contributions, "contributions", "amber"], ["검토할 댓글", w.comments, "comments", "amber"]] as const).filter(([, n]) => n > 0) : [];
   const todo = o.alerts.length + members.length + o.releases.length + o.items.length + o.noFile.length + o.posts.length;
@@ -47,8 +51,7 @@ export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; 
       ${o.posts.length > 0 && html`<section class="panel"><h2>쓰는 중이거나 예약한 글</h2><ul class="rows">${o.posts.map((p) => html`<li><a href="/admin/posts/${p.id}">${p.title}</a>${postState(p)}</li>`)}</ul></section>`}
       ${o.items.length > 0 && html`<section class="panel"><h2>확인이 필요한 서비스와 프로그램</h2><ul class="rows">${o.items.map((i) => html`<li><div><a href="/admin/items/${i.id}">${i.name}</a>${i.admin_note && html`<p class="hint">${i.admin_note}</p>`}</div>${badge("초안")}</li>`)}</ul></section>`}
       ${o.noFile.length > 0 && html`<section class="panel"><h2>설치 파일이 없는 프로그램</h2><ul class="rows">${o.noFile.map((i) => html`<li><a href="/admin/items/${i.id}#releases">${i.name}</a>${badge("파일 없음", "amber")}</li>`)}</ul></section>`}
-      ${can(o.session, "system") && html`<section class="panel"><h2>운영 상태</h2><ul class="rows">${diskRow(o.disk)}<li><div><a href="/admin/server">서비스와 백업</a><p class="hint">${o.checkedAt ? `${kst(o.checkedAt)}에 마지막으로 확인` : "아직 확인하지 못함"}</p></div>${o.checkedAt ? badge(o.alerts.length ? `알림 ${o.alerts.length}건` : "새 알림 없음", o.alerts.length ? "red" : "green") : badge("조회 안 됨", "gray")}</li><li><span>AI 작업</span>${badge("연결 필요", "gray")}</li></ul>
-        <p class="hint">‘연결 필요’는 조회 기능을 아직 연결하지 않은 항목입니다.</p></section>`}
+      ${can(o.session, "system") && html`<section class="panel"><h2>운영 상태</h2><ul class="rows">${diskRow(o.disk)}<li><div><a href="/admin/server">서비스와 백업</a><p class="hint">${o.checkedAt ? `${kst(o.checkedAt)}에 마지막으로 확인` : "아직 확인하지 못함"}</p></div>${o.checkedAt ? badge(o.alerts.length ? `알림 ${o.alerts.length}건` : "새 알림 없음", o.alerts.length ? "red" : "green") : badge("조회 안 됨", "gray")}</li>${aiRow(o.ai!)}</ul></section>`}
       <p class="hint">${kst(new Date())} 기준</p>`,
   };
 }

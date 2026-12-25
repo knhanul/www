@@ -60,6 +60,8 @@ const ADMIN: Record<string, string> = {
   "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users",
   "admin-moa": "/admin/moa", "admin-moa-post": `/admin/posts/${await id("posts", "waiting-files")}`, "admin-moa-preview": `/admin/posts/${await id("posts", "waiting-files")}/preview`,
   "admin-links": "/admin/links", "admin-link-new": "/admin/links/new", "admin-projects": "/admin/projects", "admin-project": `/admin/projects/${sampleProject}`, "admin-project-edit": `/admin/projects/${sampleProject}/edit`, "admin-server": "/admin/server",
+  "admin-ai": "/admin/ai", "admin-ai-account": "/admin/ai/accounts/1", "admin-ai-task": "/admin/ai/tasks/1", "admin-openclaw": "/admin/openclaw", "admin-openclaw-page": "/admin/openclaw/1", "admin-openclaw-service": "/admin/openclaw/2",
+  "admin-openclaw-new": "/admin/openclaw/new", "admin-openclaw-command": "/admin/openclaw/1/command?action=cron.run&target=job-weekly",
   "admin-disk": "/admin/disk", "admin-disk-preview": "/admin/disk/preview/docker-images", "admin-disk-run": "/admin/disk/runs/20261220-050000-ab12",
 };
 

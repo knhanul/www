@@ -4,7 +4,10 @@ import { httpsUrl } from "../lib/text.ts";
 const PRIVATE_HOST = /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/;
 const SECRET_NAME = /(^|[._-])(access_?token|id_?token|refresh_?token|token|api_?key|key|secret|client_?secret|password|passwd|pwd|pw|auth|sig|signature|credentials?|session(_?id)?|sid|code)$/i;
 // 이름과 상관없이 모양으로 알아보는 값: GitHub·OpenAI·Google·Slack·텔레그램 키, JWT, 웹훅 주소
-const SECRET_SHAPE = /gh[pousr]_\w{20,}|github_pat_\w{20,}|\bsk-[\w-]{16,}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}|\/bot\d{6,}:[\w-]{20,}|hooks\.slack\.com\/services\/|\/api\/webhooks\/\d+\//;
+const SECRET_SHAPE = /gh[pousr]_\w{20,}|github_pat_\w{20,}|\b(?:sk|xai)-[\w-]{16,}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}|\/bot\d{6,}:[\w-]{20,}|hooks\.slack\.com\/services\/|\/api\/webhooks\/\d+\//;
+
+/** 글 속에 섞인 키를 가린다 */
+export const redact = (s: string): string => s.replace(new RegExp(SECRET_SHAPE, "g"), "[가림]");
 
 /** 주소에 비밀값으로 보이는 것이 있으면 그 자리의 이름을 돌려준다 */
 export function secretIn(url: string): string | null {
