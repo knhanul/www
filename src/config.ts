@@ -25,6 +25,10 @@ export interface Config {
   oidc: OidcConfig | null;
   /** 날씨 요약을 읽어 올 주소. null 이면 바로가기만 보여 준다 */
   weatherUrl: string | null;
+  /** 디스크 정리 에이전트의 유닉스 소켓. null 이면 연결하지 않는다 */
+  diskSocket: string | null;
+  /** n8n 이 서버 안에서 운영 API 를 부를 때 쓰는 토큰. 비우면 그 API 를 닫는다 */
+  opsToken: string;
   log: boolean;
 }
 
@@ -62,6 +66,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (/^https?:\/\/[^\s?#]+$/.test(weather) && URL.canParse(weather)) weatherUrl = weather.replace(/\/+$/, "");
     else errors.push("WEATHER_API_URL 은 http(s) 주소이거나 off 여야 합니다");
   }
+  const opsToken = get("OPS_TOKEN");
+  if (opsToken && opsToken.length < 32) errors.push("OPS_TOKEN 은 32자 이상이어야 합니다");
   if (errors.length) throw new Error(`설정 오류: ${errors.join("; ")}`);
 
   return {
@@ -77,6 +83,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     issuer,
     oidc,
     weatherUrl,
+    diskSocket: get("DISK_AGENT_SOCKET") || null,
+    opsToken,
     log: get("LOG", "1") !== "0",
   };
 }

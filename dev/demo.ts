@@ -7,6 +7,7 @@ import { loadConfig } from "../src/config.ts";
 import { migrate } from "../src/migrate.ts";
 import { seed } from "../src/seed.ts";
 import { demoSeed } from "./demo-seed.ts";
+import { sampleDisk, startFakeDiskAgent } from "./fake-disk-agent.ts";
 import { ensureDatabase } from "./ensure-db.ts";
 import { startFakeNuniId } from "./fake-nuni-id.ts";
 
@@ -18,11 +19,12 @@ const origin = `http://${host}:${port}`;
 const issuer = `http://${host}:${port + 1}`;
 const client = { clientId: "nuni-www-web", clientSecret: "demo" };
 
+const disk = await startFakeDiskAgent(sampleDisk());
 const cfg = loadConfig({
   HOST: host, PORT: String(port), PUBLIC_ORIGIN: origin, LOG: "0",
   DATABASE_URL: process.env.DEMO_DATABASE_URL ?? "postgresql://nuni_www:nuni_www@127.0.0.1:5432/nuni_www_demo",
   DATA_DIR: path.join(import.meta.dirname, "../var/demo"),
-  NUNI_ID_ISSUER: issuer, NUNI_ID_CLIENT_ID: client.clientId, NUNI_ID_CLIENT_SECRET: client.clientSecret, SESSION_SECRET: "demo-session-secret-0123456789-abcdef",
+  NUNI_ID_ISSUER: issuer, NUNI_ID_CLIENT_ID: client.clientId, NUNI_ID_CLIENT_SECRET: client.clientSecret, SESSION_SECRET: "demo-session-secret-0123456789-abcdef", DISK_AGENT_SOCKET: disk.socket,
 });
 await ensureDatabase(cfg.databaseUrl);
 await startFakeNuniId({ host, port: port + 1, origin: issuer, ...client, redirectUri: `${origin}/auth/nuni/callback`, postLogoutUri: `${origin}/` });

@@ -44,7 +44,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get("/admin", write, async (req, reply) => {
     const mine = can(req.session, "review") ? null : req.session!.userId;
-    const [posts, releases, items, noUrl] = await Promise.all([
+    const [posts, releases, items, noUrl, disk] = await Promise.all([
       rows(
         pool,
         `SELECT id, title, status, published_at, updated_at FROM posts WHERE (status = 'draft' OR (status = 'published' AND published_at > now())) AND ($1::uuid IS NULL OR author_id = $1)
@@ -58,8 +58,10 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
       can(req.session, "release")
         ? rows(pool, `SELECT id, kind, name FROM items WHERE kind = 'download' AND status = 'published' AND current_release_id IS NULL ORDER BY sort`)
         : [],
+      // 에이전트가 느려도 첫 화면은 오래 기다리지 않는다
+      can(req.session, "system") && ctx.disk.enabled ? ctx.disk.status(false, 3000).catch(() => null) : null,
     ]);
-    return ctx.page(req, reply, A.dashboard({ session: req.session!, posts, releases, items, noFile: noUrl }));
+    return ctx.page(req, reply, A.dashboard({ session: req.session!, posts, releases, items, noFile: noUrl, disk }));
   });
 
   // ---------- 글 ----------
