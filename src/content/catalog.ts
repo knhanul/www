@@ -1,5 +1,6 @@
 // 서비스와 다운로드 프로그램, 배포 버전
 import { one, rows, type Queryable, type Row } from "../db.ts";
+import { compareVersions, primaryFirst } from "../lib/release-name.ts";
 import { httpsUrl } from "../lib/text.ts";
 import type { WeatherSource } from "./weather.ts";
 
@@ -72,5 +73,7 @@ export interface Release extends Row {
 export async function releasesOf(db: Queryable, itemId: string, publicOnly: boolean): Promise<Release[]> {
   const list = await rows(db, `SELECT * FROM releases WHERE item_id = $1 ${publicOnly ? "AND status = 'published'" : ""} ORDER BY released_on DESC, created_at DESC`, [itemId]);
   const files = await rows(db, `SELECT * FROM release_files WHERE release_id = ANY($1::uuid[]) ORDER BY filename`, [list.map((r) => r.id)]);
-  return list.map((r) => ({ ...r, files: files.filter((f) => f.release_id === r.id) }));
+  // 같은 날 올린 버전은 높은 것부터
+  list.sort((a, b) => (a.released_on === b.released_on ? (compareVersions(b.version, a.version) ?? 0) : 0));
+  return list.map((r) => ({ ...r, files: primaryFirst(files.filter((f) => f.release_id === r.id) as (Row & { filename: string; is_primary: boolean })[]) }));
 }

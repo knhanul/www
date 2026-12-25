@@ -383,3 +383,4 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .tile .scene { transition: none; }
   .tile > a:hover .scene { scale: none; }
 }
+.files .file-link { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

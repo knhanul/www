@@ -178,6 +178,7 @@ describe("운영자 작업 흐름", () => {
     const page = await ctx.newPage();
     page.on("dialog", (d) => void d.accept());
     await page.goto(`${t.origin}/admin/items/${await id("items", "nuni-studio")}`);
+    await page.getByText("파일 없이 버전만 만들기").click();
     await page.locator("#releases input[name=version]").fill("9.9.9");
     await page.getByRole("button", { name: "초안 만들기" }).click();
     await page.locator("input[name=file]").setInputFiles({ name: "test-only.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ test only") });
@@ -192,6 +193,45 @@ describe("운영자 작업 흐름", () => {
     const [dl] = await Promise.all([guest.waitForEvent("download"), guest.getByRole("link", { name: "test-only.exe 받기" }).click()]);
     assert.equal(fs.readFileSync(await dl.path(), "utf8"), "MZ test only");
     await ctx.close();
+  });
+  it("설치 파일 여러 개를 끌어다 놓으면 버전별 초안으로 묶인다", async () => {
+    for (const [width, slug] of [[1280, "nunu-player"], [390, "pdf-compare"]] as [number, string][]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+      await login(ctx, "brand");
+      const page = await ctx.newPage();
+      const errors = watch(page);
+      page.on("dialog", (d) => void d.accept());
+      await page.goto(`${t.origin}/admin/items/${await id("items", slug)}`);
+      const data = await page.evaluateHandle(() => {
+        const g = globalThis as any;
+        const dt = new g.DataTransfer();
+        for (const [name, body] of [["sample-setup-1.4.0.exe", "MZ a"], ["sample-1.4.0-portable.zip", "PK\x03\x04b"], ["sample-final.exe", "MZ c"], ["readme.txt", "x"]]) dt.items.add(new g.File([body], name));
+        return dt;
+      });
+      await page.dispatchEvent("[data-drop]", "drop", { dataTransfer: data });
+      await page.getByLabel("sample-final.exe 버전").waitFor();
+      assert.equal(await page.getByLabel("sample-setup-1.4.0.exe 버전").inputValue(), "1.4.0");
+      assert.equal(await page.getByLabel("readme.txt 버전").count(), 0);
+      assert.equal(await page.evaluate(() => (globalThis as any).document.documentElement.scrollWidth - (globalThis as any).innerWidth), 0);
+      if (SHOTS) await page.locator("#releases").screenshot({ path: path.join(SHOTS, `admin-drop-${width}.png`) });
+      await page.getByRole("button", { name: "초안으로 올리기" }).click();
+      await page.getByText("버전을 적어 주세요.", { exact: true }).waitFor();
+      await page.getByLabel("sample-final.exe 버전").fill("1.4.0");
+      await page.getByRole("button", { name: "초안으로 올리기" }).click();
+      await page.waitForURL("**/admin/releases/**");
+      assert.equal(await page.locator(".hash").count(), 3);
+      await page.locator("li", { hasText: "sample-1.4.0-portable.zip" }).getByRole("button", { name: "대표로" }).click();
+      await page.locator("li", { hasText: "sample-1.4.0-portable.zip" }).getByText("대표", { exact: true }).waitFor();
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `admin-release-files-${width}.png`), fullPage: true });
+      await page.getByRole("button", { name: "검토 요청" }).click();
+      await page.getByRole("button", { name: "검증하고 공개" }).click();
+      await page.getByRole("button", { name: "배포 중지" }).waitFor();
+      await page.goto(`${t.origin}/downloads/${slug}`);
+      assert.equal(await page.locator("#get .btn.primary").textContent(), "sample-1.4.0-portable.zip 받기");
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `download-versions-${width}.png`), fullPage: true });
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
   });
   it("홈 순서를 바꾸고 로그아웃한다", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });

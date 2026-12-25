@@ -9,7 +9,7 @@ import { isUuid } from "../lib/text.ts";
 import { messagePage } from "../views/public.ts";
 
 export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
-  const { pool, storage } = ctx;
+  const { pool, storage, archive } = ctx;
 
   async function image(req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, og: boolean) {
     const { id } = req.params;
@@ -67,6 +67,8 @@ export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
       }
       return ctx.notFound(req, reply);
     }
-    return attach(reply, storage.releasePath(f.id), f as unknown as { filename: string; size: number }, open);
+    // 배포를 멈춘 파일처럼 서버에 사본이 없으면 원본을 보낸다
+    const local = storage.releasePath(f.id);
+    return attach(reply, !fs.existsSync(local) && f.archive_path && archive.enabled ? archive.path(f.archive_path) : local, f as unknown as { filename: string; size: number }, open);
   });
 }

@@ -18,6 +18,7 @@ import { sweepImages } from "./content/moa.ts";
 import { createWeather, type WeatherSource } from "./content/weather.ts";
 import { createPool } from "./db.ts";
 import { createDiskAgent, type DiskAgent } from "./ops/disk.ts";
+import { createArchive, type Archive } from "./lib/archive.ts";
 import { createStorage, type Storage } from "./lib/storage.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { adminCommunityRoutes } from "./routes/admin-community.ts";
@@ -40,6 +41,7 @@ export interface Ctx {
   cfg: Config;
   pool: pg.Pool;
   storage: Storage;
+  archive: Archive;
   weather: WeatherSource;
   disk: DiskAgent;
   /** 정적 파일 주소에 내용 해시를 붙인다 */
@@ -78,6 +80,7 @@ export async function createApp(cfg: Config) {
     cfg,
     pool,
     storage: createStorage(cfg.dataDir),
+    archive: createArchive(cfg.releaseArchiveDir, (m) => app.log.warn(m)),
     weather: createWeather(cfg.weatherUrl, (m) => app.log.warn(m)),
     disk: createDiskAgent(cfg.diskSocket),
     asset,

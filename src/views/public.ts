@@ -6,6 +6,7 @@ import { PAGE_SIZE } from "../content/posts.ts";
 import type { Row } from "../db.ts";
 import { html, type Html } from "../lib/html.ts";
 import { excerpt, renderMarkdown } from "../lib/markdown.ts";
+import { fileKind, isPrerelease } from "../lib/release-name.ts";
 import { fileSize, kst, kstDate } from "../lib/text.ts";
 import { TAGLINE, type View } from "./layout.ts";
 import { scene, sceneOf, weatherScene } from "./scenes.ts";
@@ -247,8 +248,9 @@ function installGuide(i: Row): Html | false {
     <div><h3>iPhone</h3><ol><li>Safari로 서비스를 엽니다.</li><li><b>공유</b> 버튼을 누릅니다.</li><li><b>홈 화면에 추가</b>를 누릅니다.</li><li><b>웹 앱으로 열기</b>를 켜고 <b>추가</b>를 누릅니다.</li></ol></div></div></section>`;
 }
 
+/** 대표 파일을 버튼으로, 나머지는 종류와 함께 목록으로 보여 준다 */
 const releaseFiles = (r: Release) => html`<ul class="files">${r.files.map(
-  (f) => html`<li><a class="btn primary" href="/downloads/file/${f.id}" rel="nofollow">${f.filename} 받기</a><p class="meta">${fileSize(f.size)}</p>
+  (f, n) => html`<li>${n === 0 ? html`<a class="btn primary" href="/downloads/file/${f.id}" rel="nofollow">${f.filename} 받기</a>` : html`<a class="file-link" href="/downloads/file/${f.id}" rel="nofollow">${f.filename}</a>`}<p class="meta">${fileKind(f.filename).label} · ${fileSize(f.size)}</p>
     <details><summary>파일 검증값(SHA-256)</summary><code>${f.sha256}</code></details></li>`,
 )}</ul>`;
 
@@ -284,7 +286,7 @@ export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: R
       ${service && installGuide(i)}
       ${i.install_guide && html`<section><h2>설치 방법</h2><div class="prose">${renderMarkdown(i.install_guide)}</div></section>`}
       ${current?.changelog && html`<section><h2>${current.version}에서 달라진 점</h2><div class="prose">${renderMarkdown(current.changelog)}</div></section>`}
-      ${older.length > 0 && html`<section><h2>다른 버전</h2>${older.map((r) => html`<details class="older"><summary>${r.version} <span class="meta">${kstDate(`${r.released_on}T00:00:00+09:00`)}</span></summary>${r.changelog && html`<div class="prose">${renderMarkdown(r.changelog)}</div>`}${releaseFiles(r)}</details>`)}</section>`}
+      ${older.length > 0 && html`<section><h2>다른 버전</h2>${older.map((r) => html`<details class="older"><summary>${r.version}${isPrerelease(r.version) && " (시험판)"} <span class="meta">${kstDate(`${r.released_on}T00:00:00+09:00`)}</span></summary>${r.changelog && html`<div class="prose">${renderMarkdown(r.changelog)}</div>`}${releaseFiles(r)}</details>`)}</section>`}
       ${i.terms && html`<section><h2>사용 조건</h2><div class="prose">${renderMarkdown(i.terms)}</div></section>`}
       ${o.posts.length > 0 && html`<section><h2>관련 이야기</h2>${storyList(o.posts)}</section>`}
       ${(o.loginOn || i.contact_url) && html`<p class="contact">${o.loginOn && html`<a href="/together/new?kind=question&amp;item=${encodeURIComponent(i.slug)}" rel="nofollow">질문하기</a><a href="/together/new?kind=bug&amp;item=${encodeURIComponent(i.slug)}" rel="nofollow">오류 알리기</a>`}${i.contact_url && html`<a href="${i.contact_url}" rel="noopener">문의하기</a>`}</p>`}

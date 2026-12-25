@@ -20,6 +20,8 @@ export interface Config {
   databaseUrl: string;
   dataDir: string;
   maxReleaseBytes: number;
+  /** 배포 파일의 원본을 둘 폴더(NAS). null 이면 DATA_DIR 에만 둔다 */
+  releaseArchiveDir: string | null;
   sessionSecret: string;
   issuer: string;
   oidc: OidcConfig | null;
@@ -78,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: get("TRUST_PROXY") === "1",
     databaseUrl,
     dataDir: path.resolve(get("DATA_DIR", "./var/data")),
+    releaseArchiveDir: get("RELEASE_ARCHIVE_DIR") ? path.resolve(get("RELEASE_ARCHIVE_DIR")) : null,
     maxReleaseBytes: Number(get("MAX_RELEASE_MB", "1024")) * 1024 * 1024,
     sessionSecret,
     issuer,
