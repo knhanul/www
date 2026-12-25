@@ -18,7 +18,9 @@ const itemId = async (slug: string) => (await t.pool.query(`SELECT id FROM items
 describe("서비스 대표 콘텐츠", () => {
   it("홈과 이야기 목록에 날씨 이야기, Pops 묶음, 길담 스튜디오가 나온다", async () => {
     for (const p of ["/", "/stories"]) {
-      const html = block(await guest.text(p));
+      // 홈은 첫 콘텐츠를 타일 보드에, 나머지를 아래 목록에 나누어 보여 준다
+      const page = await guest.text(p);
+      const html = p === "/" ? page : block(page);
       assert.match(html, /내일 아침, 이맘때보다 상당히 쌀쌀해요/, p);
       assert.match(html, /예보, \d{2}:\d{2} 기준/, p);
       assert.match(html, /서울의 지난 날씨[\s\S]*가장 더웠던 해는 2006년/, p);
@@ -57,7 +59,28 @@ describe("서비스 대표 콘텐츠", () => {
     const save = (highlights: string, version: number) => admin.post(`/admin/items/${id}`, { version: String(version), name: row.name, slug: row.slug, tagline: row.tagline, public_url: row.public_url, highlights });
     assert.equal((await save("나쁜 줄 | 설명 | javascript:alert(1)", row.version)).status, 422);
     assert.equal((await save("<b>표</b> 만들기 | 설명 | https://moa.nuni.co.kr/x", row.version)).status, 303);
-    assert.match(block(await guest.text("/")), /href="https:\/\/moa\.nuni\.co\.kr\/x"><h4>&lt;b&gt;표&lt;\/b&gt; 만들기/);
+    assert.match(await guest.text("/"), /href="https:\/\/moa\.nuni\.co\.kr\/x"><img class="scene"[^>]*>\s*<div class="cap"><p class="label">누니 모아<\/p><h3>&lt;b&gt;표&lt;\/b&gt; 만들기/);
+  });
+});
+
+describe("홈의 타일 보드", () => {
+  const boardOf = async () => /<ul class="board">[\s\S]*?<\/ul>/.exec(await guest.text("/"))?.[0] ?? "";
+  it("서비스마다 타일이 하나이고, 보드에 나온 콘텐츠는 아래에서 되풀이하지 않는다", async () => {
+    const home = await guest.text("/");
+    for (const s of ["장 초반 고가를 넘는 순간", "새 코스 그리기", "내일 아침, 이맘때보다"]) assert.equal(home.split(s).length - 1, 1, s);
+    assert.match(await boardOf(), /투자 권유가 아닙니다/);
+  });
+  it("날씨를 받지 못해도 날씨 타일은 바로가기로 남는다", async () => {
+    t.ctx.weather = createWeather(null);
+    const html = await boardOf();
+    assert.match(html, /class="tile pic big"><a href="\/services\/weather">/);
+    assert.doesNotMatch(html, /class="temp"/);
+    t.ctx.weather = createWeather(weather.url);
+  });
+  it("그림이 없는 새 서비스는 아이콘 타일로 나온다", async () => {
+    await t.pool.query(`INSERT INTO items (kind, slug, name, tagline, highlights, public_url, status, sort) VALUES ('service', 'extra', '새 서비스', '소개', '첫 콘텐츠', 'https://extra.nuni.co.kr/', 'published', 99)`);
+    assert.match(await boardOf(), /class="tile plain[^"]*"><a href="https:\/\/extra\.nuni\.co\.kr\/"><img class="item-icon"/);
+    await t.pool.query(`DELETE FROM items WHERE slug = 'extra'`);
   });
 });
 
