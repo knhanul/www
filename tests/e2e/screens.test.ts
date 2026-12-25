@@ -1,0 +1,168 @@
+// 실제 브라우저로 화면을 연다: 네 가지 너비에서 가로 넘침·콘솔 오류·이미지·키보드 이동, 그리고 운영자의 작업 흐름.
+// SHOTS=폴더 를 주면 화면을 저장한다.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { after, describe, it } from "node:test";
+import { chromium, type BrowserContext, type Page } from "playwright";
+import { demoSeed } from "../../dev/demo-seed.ts";
+import { USERS } from "../../dev/fake-nuni-id.ts";
+import { startTestApp } from "../support/harness.ts";
+
+const SHOTS = process.env.SHOTS;
+const t = await startTestApp();
+await demoSeed(t.pool, t.ctx.storage);
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+after(() => browser.close());
+const id = async (table: string, slug: string) => (await t.pool.query(`SELECT id FROM ${table} WHERE slug = $1`, [slug])).rows[0].id as string;
+
+const PUBLIC: Record<string, string> = {
+  home: "/", stories: "/stories", story: "/stories/play-music-all-day", "story-series": "/stories/skip-header-footer", "story-long": "/stories/long-title-sample",
+  series: "/series/pdf", search: "/search?q=PDF", services: "/services", service: "/services/weather", downloads: "/downloads", download: "/downloads/nunu-player", "download-file": "/downloads/pdf-compare",
+  together: "/together", "not-found": "/none",
+};
+const ADMIN: Record<string, string> = {
+  "admin-home": "/admin", "admin-posts": "/admin/posts", "admin-post": `/admin/posts/${await id("posts", "play-music-all-day")}`, "admin-preview": `/admin/posts/${await id("posts", "draft-sample")}/preview`,
+  "admin-series": "/admin/series", "admin-blocks": "/admin/home", "admin-services": "/admin/services", "admin-service": `/admin/items/${await id("items", "pops")}`,
+  "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users",
+};
+
+function watch(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && !/404 \(Not Found\)/.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(String(e)));
+  return errors;
+}
+async function login(ctx: BrowserContext, who: keyof typeof USERS) {
+  t.id.autoUser = USERS[who]!;
+  const p = await ctx.newPage();
+  await p.goto(`${t.origin}/auth/nuni/login`);
+  await p.close();
+}
+async function check(page: Page, name: string, url: string, width: number) {
+  await page.goto(t.origin + url, { waitUntil: "networkidle" });
+  // 화면 밖 이미지까지 불러오게 끝까지 내린다
+  await page.evaluate(async () => {
+    const g = globalThis as any;
+    for (const img of g.document.images) img.loading = "eager";
+    await Promise.all([...g.document.images].filter((i: any) => i.src && !i.hidden).map((i: any) => i.decode().catch(() => {})));
+  });
+  const r = await page.evaluate(() => {
+    const d = (globalThis as any).document;
+    return {
+      over: d.documentElement.scrollWidth - d.documentElement.clientWidth,
+      broken: [...d.images].filter((i: any) => i.getAttribute("src") && !i.hidden && !i.naturalWidth).map((i: any) => i.src),
+      noAlt: [...d.images].filter((i: any) => !i.hasAttribute("alt")).length,
+      h1: d.querySelectorAll("h1").length,
+    };
+  });
+  assert.deepEqual(r, { over: 0, broken: [], noAlt: 0, h1: 1 }, `${name} ${width}px`);
+  if (SHOTS) {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`), fullPage: true });
+  }
+}
+
+describe("화면", { concurrency: 4 }, () => {
+  for (const width of [360, 390, 768, 1440]) {
+    it(`${width}px: 공개 화면과 관리 화면`, async () => {
+      const ctx = await browser.newContext({ viewport: { width, height: width < 768 ? 800 : 900 }, isMobile: width < 768, hasTouch: width < 768, deviceScaleFactor: SHOTS ? 2 : 1 });
+      const page = await ctx.newPage();
+      const errors = watch(page);
+      for (const [name, url] of Object.entries(PUBLIC)) await check(page, name, url, width);
+      await login(ctx, "admin");
+      for (const [name, url] of Object.entries(ADMIN)) await check(page, name, url, width);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    });
+  }
+  it("모바일 메뉴와 키보드로 이동한다", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+    const page = await ctx.newPage();
+    await page.goto(t.origin);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => (globalThis as any).document.activeElement.textContent), "본문 바로가기");
+    const menu = page.getByLabel("메뉴", { exact: true });
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    const link = page.getByRole("navigation", { name: "모바일 메뉴" }).getByRole("link", { name: "다운로드" });
+    await link.waitFor();
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "menu-390.png") });
+    await page.keyboard.press("Escape");
+    await link.waitFor({ state: "hidden" });
+    await menu.click();
+    await link.click();
+    await page.waitForURL("**/downloads");
+    await ctx.close();
+  });
+});
+
+describe("운영자 작업 흐름", () => {
+  it("글을 쓰고 이미지를 올려 미리 본 뒤 공개하고, 새로고침해도 남는다", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await login(ctx, "admin");
+    const page = await ctx.newPage();
+    const errors = watch(page);
+    page.on("dialog", (d) => void d.accept());
+    await page.goto(`${t.origin}/admin/posts/new`);
+    await page.getByLabel("제목", { exact: true }).fill("브라우저로 쓴 글");
+    await page.getByLabel("본문", { exact: true }).fill("첫 문단입니다.");
+    const image = path.join(import.meta.dirname, "../../dev/samples/weather-gaps.webp");
+    await page.locator("[data-editor] input[type=file]").setInputFiles(image);
+    await page.waitForFunction(() => (globalThis as any).document.querySelector("textarea[name=body]").value.includes("/media/"));
+    await page.locator("[data-picker] input[type=file]").setInputFiles(image);
+    await page.locator("[data-picker] img:not([hidden])").waitFor();
+    await page.getByRole("button", { name: "저장하고 미리보기" }).click();
+    await page.waitForURL("**/preview");
+    assert.equal(await page.locator(".prose img").count(), 1);
+    await page.getByRole("button", { name: "지금 공개" }).click();
+    await page.waitForURL("**/admin/posts");
+    const guest = await (await browser.newContext()).newPage();
+    await guest.goto(t.origin);
+    await guest.getByRole("link", { name: /브라우저로 쓴 글/ }).click();
+    await guest.reload();
+    assert.equal(await guest.locator("h1").textContent(), "브라우저로 쓴 글");
+    assert.ok(await guest.locator(".prose img").evaluate((i: any) => i.decode().then(() => i.naturalWidth > 0)));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+  it("새 버전을 올려 검토하고 공개한 뒤 방문자가 받는다", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+    await login(ctx, "brand");
+    const page = await ctx.newPage();
+    page.on("dialog", (d) => void d.accept());
+    await page.goto(`${t.origin}/admin/items/${await id("items", "nuni-studio")}`);
+    await page.locator("#releases input[name=version]").fill("9.9.9");
+    await page.getByRole("button", { name: "초안 만들기" }).click();
+    await page.locator("input[name=file]").setInputFiles({ name: "test-only.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ test only") });
+    await page.getByRole("button", { name: "올리기" }).click();
+    await page.getByRole("link", { name: "test-only.exe" }).waitFor();
+    await page.getByRole("button", { name: "검토 요청" }).click();
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "admin-release-1280.png"), fullPage: true });
+    await page.getByRole("button", { name: "검증하고 공개" }).click();
+    await page.getByRole("button", { name: "배포 중지" }).waitFor();
+    const guest = await (await browser.newContext()).newPage();
+    await guest.goto(`${t.origin}/downloads/nuni-studio`);
+    const [dl] = await Promise.all([guest.waitForEvent("download"), guest.getByRole("link", { name: "test-only.exe 받기" }).click()]);
+    assert.equal(fs.readFileSync(await dl.path(), "utf8"), "MZ test only");
+    await ctx.close();
+  });
+  it("홈 순서를 바꾸고 로그아웃한다", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await login(ctx, "admin");
+    const page = await ctx.newPage();
+    await page.goto(`${t.origin}/admin/home`);
+    const row = page.locator("[data-sortable] li", { hasText: "다운로드" });
+    await row.getByLabel("위로").click();
+    await row.getByLabel("위로").click();
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await page.goto(t.origin);
+    const heads = await page.locator(".block-head h2").allTextContents();
+    assert.ok(heads.indexOf("다운로드") < heads.indexOf("서비스"), heads.join());
+    await page.locator(".account summary").click();
+    await page.getByRole("button", { name: "로그아웃" }).click();
+    await page.getByRole("link", { name: "로그인" }).waitFor();
+    assert.equal(page.url(), `${t.origin}/`);
+    await ctx.close();
+  });
+});

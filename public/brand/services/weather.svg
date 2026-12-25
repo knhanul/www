@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E8F3FF"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <svg x="76.0" y="120.5" width="360" height="259.0" viewBox="104 92 784 564">
+  <defs>
+    <!-- 상단 원형 포인트 입체 그라데이션 -->
+    <radialGradient id="sphereGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="18%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#66c2ff" />
+      <stop offset="80%" stop-color="#0077ff" />
+      <stop offset="100%" stop-color="#0066ff" />
+    </radialGradient>
+  </defs>
+
+
+  <g fill="#0066ff">
+    <!-- '이'의 ㅇ (도넛 형태) -->
+    <path d="M 244 268 A 128 128 0 1 0 244 524 A 128 128 0 1 0 244 268 Z 
+             M 244 352 A 44 44 0 1 1 244 440 A 44 44 0 1 1 244 352 Z" fill-rule="evenodd" />
+
+    <!-- '이'의 ㅣ (하단 길이를 'ㄹ' 받침 하단 라인인 Y=640에 맞춰 연장) -->
+    <rect x="393" y="216" width="84" height="424" rx="42" />
+
+    <!-- '날'의 ㄴ (곡선 형태) -->
+    <path d="M 555 258 V 360 C 555 375 565 380 580 380 C 615 380 655 375 690 370" 
+          fill="none" stroke="#0066ff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- '날'의 ㅏ (세로획 + 가로획 결합) -->
+    <path d="M 783 216 A 40 40 0 0 1 823 256 V 280 H 832 A 40 40 0 0 1 872 320 A 40 40 0 0 1 832 360 H 823 V 385 A 40 40 0 0 1 783 425 A 40 40 0 0 1 743 385 V 256 A 40 40 0 0 1 783 216 Z" />
+
+    <!-- '날' 상단 입체 구슬 포인트 -->
+    <circle cx="783" cy="148" r="44" fill="url(#sphereGrad)" />
+
+    <!-- '날'의 ㄹ 받침 -->
+    <path d="M 562 440 
+             H 778 
+             C 808 440 823 455 823 485 
+             V 501 
+             C 823 531 808 546 778 546 
+             H 613 
+             V 573 
+             C 635 566 665 560 695 560 
+             C 735 560 765 575 795 575 
+             C 808 575 818 572 825 570 
+             A 36 36 0 0 1 863 606 
+             C 863 630 840 644 805 644 
+             C 760 644 730 622 695 622 
+             C 660 622 625 636 585 636 
+             C 545 636 525 612 525 580 
+             V 546 
+             C 525 516 540 501 570 501 
+             H 743 
+             V 486 
+             H 562 
+             A 23 23 0 0 1 539 463 
+             A 23 23 0 0 1 562 440 Z" />
+  </g>
+</svg>
+</svg>
