@@ -43,16 +43,15 @@ export const itemIcon = (i: Row, size = 48): Html => {
 const itemRow = (i: Row) => html`<li><a class="item" href="${itemPath(i)}">${itemIcon(i)}<div><h3>${i.name}</h3><p>${i.tagline}</p>
   ${i.release_version && html`<p class="meta">버전 ${i.release_version} · ${i.os}</p>`}</div></a></li>`;
 const degree = (n: number) => `${n.toFixed(1).replace("-", "−")}°`;
-/** 지금 날씨 요약. 관측과 예보를 섞지 않고, 기준 시각과 출처를 함께 적는다 */
+/** 지금 날씨 요약. 지금 기온은 관측값이고, 오늘의 최저·최고는 지난 관측과 남은 예보에서 구한다. 기준 시각과 출처를 함께 적는다 */
 function weatherTile(i: Row, w: Weather, cls: string): Html {
-  const range = w.min !== null && w.max !== null && w.max > w.min ? { min: w.min, max: w.max } : null;
-  // 예보 범위를 벗어난 관측도 막대 안에 둔다
-  const at = range && Math.round(Math.min(1, Math.max(0, (w.temp - range.min) / (range.max - range.min))) * 20) * 5;
+  const r = w.range;
+  const at = r && r.max > r.min ? Math.round(((w.temp - r.min) / (r.max - r.min)) * 20) * 5 : null;
   return html`<li class="tile now ${cls}"><a href="${itemPath(i)}"><p class="label">${w.station}${w.rain && html` · ${w.rain}`}</p>
     <p class="temp">${degree(w.temp)}</p>
     <p class="diff">${w.diff !== null && (Math.abs(w.diff) < 0.05 ? "최근 10년 이맘때 평균과 같습니다." : `최근 10년 이맘때 평균보다 ${Math.abs(w.diff).toFixed(1)}° ${w.diff > 0 ? "높습니다" : "낮습니다"}.`)}</p>
-    ${(w.max !== null || w.min !== null) && html`<div class="fcst">${range && html`<svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect y="2" width="100" height="4" rx="2"/><rect class="dot" x="${Math.min(96, Math.max(0, at! - 2))}" width="4" height="8" rx="2"/></svg>`}<span class="sr">오늘 예보 </span>${w.min !== null && html`<span>최저 ${degree(w.min)}</span>`}${w.max !== null && html`<span>최고 ${degree(w.max)}</span>`}</div>`}
-    <p class="src">${kst(w.at).slice(11)} 관측, 기상청 초단기실황·단기예보</p></a></li>`;
+    ${r && html`<div class="fcst">${at !== null && html`<svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect y="2" width="100" height="4" rx="2"/><rect class="dot" x="${Math.min(96, Math.max(0, at - 2))}" width="4" height="8" rx="2"/></svg>`}<span class="sr">오늘 </span><span>최저 ${degree(r.min)}</span><span>최고 ${degree(r.max)}</span></div>`}
+    <p class="src">${kst(w.at).slice(11)} 관측, 기상청 초단기실황·예보</p></a></li>`;
 }
 
 /** 서비스 하나를 그림과 대표 콘텐츠 하나로 보여 준다 */
