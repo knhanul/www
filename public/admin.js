@@ -180,3 +180,27 @@ for (const form of document.querySelectorAll("form[data-upload]")) {
 }
 
 for (const input of document.querySelectorAll("[data-select]")) input.addEventListener("focus", () => input.select());
+
+// 디스크 정리: 고른 대상의 예상 확보량
+for (const form of document.querySelectorAll("form[data-sum]")) {
+  const total = form.querySelector("[data-total]");
+  const button = form.querySelector("button.primary");
+  const size = (n) => (n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
+  const update = () => {
+    const on = [...form.querySelectorAll("[name=item]:checked")];
+    total.textContent = on.length ? `${on.length}개 선택 · 예상 확보 ${size(on.reduce((s, i) => s + Number(i.dataset.bytes), 0))}` : "고른 대상이 없습니다";
+    button.disabled = !on.length;
+    for (const all of form.querySelectorAll("[data-all]")) {
+      const items = [...all.closest("section").querySelectorAll("[name=item]")];
+      all.checked = items.every((i) => i.checked);
+      all.indeterminate = !all.checked && items.some((i) => i.checked);
+    }
+  };
+  form.addEventListener("change", (e) => {
+    if (e.target.matches("[data-all]")) for (const i of e.target.closest("section").querySelectorAll("[name=item]")) i.checked = e.target.checked;
+    update();
+  });
+  update();
+}
+// 실행 중이면 끝날 때까지 새로 읽는다
+if (document.querySelector("[data-refresh]")) setTimeout(() => location.reload(), 3000);

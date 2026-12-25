@@ -39,6 +39,7 @@ export const ADMIN_NAV: [string, string, Perm][] = [
   ["/admin/downloads", "다운로드", "release"],
   ["/admin/moa", "모아 연결", "write"],
   ["/admin/users", "사용자", "system"],
+  ["/admin/disk", "디스크 정리", "system"],
 ];
 
 export const icon = {

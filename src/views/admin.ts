@@ -4,6 +4,7 @@ import { itemPath, KIND, type Kind, type Release } from "../content/catalog.ts";
 import { BLOCKS, MAX_FEATURED, type HomeConfig } from "../content/home.ts";
 import type { Row } from "../db.ts";
 import { html, raw, type Html } from "../lib/html.ts";
+import type { DiskStatus } from "../ops/disk.ts";
 import { STATIONS } from "../content/weather.ts";
 import { DOCUMENT_EXTENSIONS, MAX_DOCUMENT_BYTES } from "../lib/storage.ts";
 import { fileSize, kst, kstDate, toKstInput } from "../lib/text.ts";
@@ -28,7 +29,8 @@ const RELEASE_STATE: Record<string, [string, string]> = { draft: ["초안", ""],
 const releaseState = (r: Row) => badge(...RELEASE_STATE[r.status]!);
 
 // ---------- 할 일 ----------
-export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[] }): View {
+const diskRow = (d: DiskStatus | null) => html`<li><a href="/admin/disk">서버 디스크</a>${d ? badge(`${d.disk.percent}% 사용${d.disk.percent >= d.threshold ? ", 정리 필요" : ""}`, d.disk.percent >= d.threshold ? "red" : "green") : badge("조회 안 됨", "gray")}</li>`;
+export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[]; disk: DiskStatus | null }): View {
   const todo = o.releases.length + o.items.length + o.noFile.length + o.posts.length;
   return {
     title: "할 일",
@@ -39,8 +41,8 @@ export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; 
       ${o.posts.length > 0 && html`<section class="panel"><h2>쓰는 중이거나 예약한 글</h2><ul class="rows">${o.posts.map((p) => html`<li><a href="/admin/posts/${p.id}">${p.title}</a>${postState(p)}</li>`)}</ul></section>`}
       ${o.items.length > 0 && html`<section class="panel"><h2>확인이 필요한 서비스와 프로그램</h2><ul class="rows">${o.items.map((i) => html`<li><div><a href="/admin/items/${i.id}">${i.name}</a>${i.admin_note && html`<p class="hint">${i.admin_note}</p>`}</div>${badge("초안")}</li>`)}</ul></section>`}
       ${o.noFile.length > 0 && html`<section class="panel"><h2>설치 파일이 없는 프로그램</h2><ul class="rows">${o.noFile.map((i) => html`<li><a href="/admin/items/${i.id}#releases">${i.name}</a>${badge("파일 없음", "amber")}</li>`)}</ul></section>`}
-      ${can(o.session, "system") && html`<section class="panel"><h2>운영 상태</h2><ul class="rows">${["서버와 디스크", "백업", "AI 작업"].map((n) => html`<li><span>${n}</span>${badge("연결 필요", "gray")}</li>`)}</ul>
-        <p class="hint">조회 기능을 아직 연결하지 않아 상태를 표시하지 않습니다.</p></section>`}
+      ${can(o.session, "system") && html`<section class="panel"><h2>운영 상태</h2><ul class="rows">${diskRow(o.disk)}${["백업", "AI 작업"].map((n) => html`<li><span>${n}</span>${badge("연결 필요", "gray")}</li>`)}</ul>
+        <p class="hint">‘연결 필요’는 조회 기능을 아직 연결하지 않은 항목입니다.</p></section>`}
       <p class="hint">${kst(new Date())} 기준</p>`,
   };
 }
@@ -310,6 +312,7 @@ const ACTIONS: Record<string, string> = {
   "moa.key": "모아 연결 키 발급", "moa.disconnect": "모아 연결 끊기", "moa.receive": "모아에서 초안 받음", "moa.cancel": "모아 전송 취소", "moa.exclude": "받지 못한 파일 제외",
   "item.create": "서비스·프로그램 추가", "item.update": "서비스·프로그램 수정", "item.publish": "서비스·프로그램 공개", "item.hide": "서비스·프로그램 공개 중지", "item.delete": "서비스·프로그램 삭제", "item.order": "순서 변경",
   "release.create": "버전 추가", "release.update": "버전 수정", "release.delete": "버전 삭제", "release.file_add": "파일 추가", "release.file_delete": "파일 삭제", "release.verify_failed": "파일 검증 실패",
+  "disk.run": "디스크 정리 실행",
   "release.review": "버전 검토 요청", "release.back": "버전 초안으로 되돌림", "release.publish": "버전 공개", "release.current": "기본 버전 변경", "release.withdraw": "버전 배포 중지",
 };
 

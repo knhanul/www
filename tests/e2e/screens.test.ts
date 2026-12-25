@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, describe, it } from "node:test";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { demoSeed } from "../../dev/demo-seed.ts";
+import { startFakeDiskAgent } from "../../dev/fake-disk-agent.ts";
 import { startFakeWeather } from "../../dev/fake-weather.ts";
 import { moaSender } from "../../dev/moa-sender.ts";
 import { sampleMemo } from "../../dev/sample-memo.ts";
@@ -16,7 +17,9 @@ import { startTestApp } from "../support/harness.ts";
 const SHOTS = process.env.SHOTS;
 const weather = await startFakeWeather();
 after(() => weather.close());
-const t = await startTestApp({ env: { WEATHER_API_URL: weather.url } });
+const disk = await startFakeDiskAgent();
+after(() => disk.close());
+const t = await startTestApp({ env: { WEATHER_API_URL: weather.url, DISK_AGENT_SOCKET: disk.socket } });
 await demoSeed(t.pool, t.ctx.storage);
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 after(() => browser.close());
@@ -47,6 +50,7 @@ const ADMIN: Record<string, string> = {
   "admin-series": "/admin/series", "admin-blocks": "/admin/home", "admin-services": "/admin/services", "admin-service": `/admin/items/${await id("items", "pops")}`,
   "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users",
   "admin-moa": "/admin/moa", "admin-moa-post": `/admin/posts/${await id("posts", "waiting-files")}`, "admin-moa-preview": `/admin/posts/${await id("posts", "waiting-files")}/preview`,
+  "admin-disk": "/admin/disk", "admin-disk-preview": "/admin/disk/preview/docker-images", "admin-disk-run": "/admin/disk/runs/20261220-050000-ab12",
 };
 
 function watch(page: Page): string[] {

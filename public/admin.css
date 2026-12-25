@@ -84,3 +84,42 @@
   .two { grid-template-columns: minmax(0, 1fr); }
   .rows > li { flex-wrap: wrap; }
 }
+
+.disk-figure { display: flex; align-items: baseline; gap: 8px; }
+.disk-figure b { font-size: 38px; line-height: 1.2; letter-spacing: -0.02em; }
+.disk-figure .badge { margin-left: auto; align-self: center; }
+.bar { display: block; width: 100%; height: 12px; margin: 10px 0 12px; border-radius: 4px; overflow: hidden; }
+.bar .track { fill: #dfe8f6; }
+.bar .fill { fill: var(--blue); }
+.bar.over .fill { fill: #c93636; }
+.bar .mark { fill: var(--text); }
+.disk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.disk-cards .panel { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 0; }
+.disk-cards .btn { margin-top: auto; }
+.disk-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; width: 100%; }
+.disk-card-head h3 { font-size: 16px; }
+.disk-cards dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+.disk-cards dt { color: var(--muted); font-size: 13px; }
+.disk-cards dd { font-size: 19px; font-weight: 700; }
+.disk-cards .hint a { color: var(--blue); }
+.disk-error { color: #a42525; font-size: 14px; }
+.disk-foot { margin: 14px 0 24px; }
+.disk-notes { margin: 12px 0 20px; padding-left: 34px; }
+.disk-group { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.disk-group h2 { font-size: 17px; }
+.disk-items li + li { border-top: 1px solid var(--line); }
+.disk-items li:not(:has(label)), .disk-items label { display: flex; align-items: center; gap: 4px 12px; padding: 10px 0; }
+.disk-items label { cursor: pointer; }
+.disk-items input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: var(--blue); }
+.disk-items .path { flex: 1; min-width: 0; font-size: 15px; word-break: break-all; }
+.disk-items .path .hint { display: block; }
+.disk-items .hint { font-size: 13px; }
+.disk-items b { flex: none; min-width: 76px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.disk-actions { position: sticky; bottom: 0; margin-bottom: 20px; padding: 12px 0; background: #f7f9fc; border-top: 1px solid var(--line); }
+details.panel > summary { cursor: pointer; }
+@media (max-width: 600px) {
+  .disk-items li:not(:has(label)), .disk-items label { flex-wrap: wrap; }
+  .disk-items .path { flex: 1 1 calc(100% - 40px); }
+  .disk-items label .hint:last-of-type { margin-left: 30px; }
+  .disk-items b { margin-left: auto; }
+}
