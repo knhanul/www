@@ -36,14 +36,14 @@ export interface Highlight {
 }
 export const MAX_HIGHLIGHTS = 6;
 
-/** 한 줄에 하나씩 ‘제목 | 설명 | 주소(선택)’. 주소가 없으면 서비스를 연다. bad 는 https 가 아닌 주소가 든 줄 */
+/** 한 줄에 하나씩 ‘제목 | 설명 | 주소(선택) | 덧붙임(선택)’. 주소가 없으면 서비스를 연다. bad 는 https 가 아닌 주소가 든 줄 */
 export function parseHighlights(text: string, fallback: string): { list: Highlight[]; bad: string[] } {
   const bad: string[] = [];
   const list = text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
-    const [title = "", body = "", url = ""] = l.split("|").map((x) => x.trim());
+    const [title = "", body = "", url = "", note = ""] = l.split("|").map((x) => x.trim());
     const href = url && httpsUrl(url);
     if (!title || (url && !href)) bad.push(l);
-    return { title, text: body, href: href || fallback };
+    return { title, text: body, href: href || fallback, note };
   });
   return { list, bad };
 }
