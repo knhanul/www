@@ -131,6 +131,14 @@ describe("화면", { concurrency: 4 }, () => {
     await menu.click();
     await link.click();
     await page.waitForURL("**/downloads");
+    const dock = page.getByRole("navigation", { name: "아래쪽 메뉴" });
+    assert.equal(await dock.locator("[aria-current]").textContent(), "다운로드");
+    await dock.getByRole("link", { name: "이야기" }).click();
+    await page.waitForURL("**/stories");
+    // 끝까지 내려도 바닥글이 메뉴에 가리지 않는다
+    await page.evaluate(() => (globalThis as any).scrollTo(0, 1e6));
+    const [foot, bar] = [await page.locator(".foot-in").boundingBox(), await dock.boundingBox()];
+    assert.ok(foot!.y + foot!.height <= bar!.y + 1, JSON.stringify([foot, bar]));
     await ctx.close();
   });
 });
