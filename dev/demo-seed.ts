@@ -1,4 +1,6 @@
 // 화면 확인용 예시 자료. npm run demo 에서만 넣는다. 화면 캡처는 지금 홈페이지에 공개된 실제 프로그램 화면이다.
+import { sampleReport } from "./fake-openclaw.ts";
+import type { Report } from "../src/ops/openclaw.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -128,6 +130,7 @@ export async function demoSeed(pool: pg.Pool, storage: Storage) {
   await pool.query(`UPDATE items SET current_release_id = $2 WHERE id = $1`, [pdf, release!.id]);
   await demoCommunity(pool);
   await demoOps(pool);
+  await demoAi(pool);
   await pool.query(`INSERT INTO seeds (key) VALUES ('demo')`);
 }
 
@@ -174,4 +177,23 @@ async function demoOps(pool: pg.Pool) {
       ('오류 기록', 'https://logs.example.com/projects/sample-app/a-very-long-path-to-check-the-layout/errors?range=7d', '서버', $1, '', false, 3), ('도메인 관리', 'https://dns.example.com/', '서버', NULL, '', false, 4)`,
     [id],
   );
+}
+
+/** OpenClaw 두 곳과 AI 작업. 이름과 값은 모두 예시다 */
+async function demoAi(pool: pg.Pool) {
+  const connection = async (name: string, purpose: string, report: Report) =>
+    (await one(pool, `INSERT INTO ai_connections (name, purpose, manage_url, last_seen_at, reported_at, report) VALUES ($1, $2, 'https://openclaw.example.com/', now(), now(), $3) RETURNING id`, [name, purpose, JSON.stringify(report)]))!.id as number;
+  const mine = await connection("예시 개인 맥", "personal", sampleReport());
+  const talk = await connection("예시 상담 톡", "service", sampleReport(Date.now(), { auth: [{ id: "google", state: "static", expiresAt: null, windows: [] }], jobs: [], actions: [] }));
+  await pool.query(`UPDATE ai_accounts SET connection_id = $1, enabled = provider = 'grok'`, [mine]);
+  const add = async (name: string, billing: string, audience: string, at: number | null, provider: string) => (await one(pool, `INSERT INTO ai_accounts (name, provider, billing, audience, connection_id, auth_provider, enabled) VALUES ($1, 'gemini', $2, $3, $4, $5, true) RETURNING id`, [name, billing, audience, at, provider]))!.id as number;
+  const free = await add("Gemini 무료 API", "free", "service", talk, "google");
+  const paid = await add("Gemini 유료 API", "paid", "service", talk, "google");
+  const task = (await one(pool, `INSERT INTO ai_tasks (key, name, audience, enabled, daily_limit, allow_paid, monthly_budget, call_cap) VALUES ('sample-answer', '예시 질문 답변', 'service', true, 100, true, 5, 0.05) RETURNING id`))!.id as number;
+  await pool.query(`INSERT INTO ai_routes VALUES ($1, 0, $2, 'example-model-lite'), ($1, 1, $3, 'example-model-pro')`, [task, free, paid]);
+  await pool.query(`INSERT INTO ai_tasks (key, name, audience, daily_limit) VALUES ('sample-summary', '예시 하루 요약', 'personal', 5)`);
+  const run = ([n, state, reason, cost, account]: readonly [number, string, string, number, number | null]) =>
+    pool.query(`INSERT INTO ai_runs (task_id, connection_id, request, attempt, account_id, model, paid, state, reason, cost, created_at, finished_at) VALUES ($1, $2, $3, 1, $4, $5, $6, $7, $8, $9, now() - interval '1 minute' * $10, now())`, [task, talk, `sample-${n}`, account, account ? (account === paid ? "example-model-pro" : "example-model-lite") : "", account === paid, state, reason, cost, n]);
+  for (const r of [[1, "done", "", 0, free], [2, "failed", "rate_limit", 0, free], [3, "done", "", 0.031, paid], [4, "blocked", "budget", 0, null]] as const) await run(r);
+  await pool.query(`INSERT INTO ai_commands (connection_id, action, target, label, state, requested_by, message, sent_at, finished_at) VALUES ($1, 'cron.run', 'job-morning', '아침 요약', 'done', '누니', '실행을 시작했습니다', now(), now())`, [mine]);
 }

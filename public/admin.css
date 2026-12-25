@@ -9,7 +9,7 @@
 .admin-head h1 { font-size: 26px; overflow-wrap: anywhere; }
 .admin-head .btn { margin-left: auto; }
 .panel { margin-bottom: 20px; padding: 20px 22px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
-.panel > h2 { font-size: 17px; margin-bottom: 8px; }
+.panel > h2, .panel-head h2 { font-size: 17px; margin-bottom: 8px; }
 .admin-head + .hint { margin-bottom: 20px; }
 .rows.panel { padding-block: 8px; }
 .search.small { max-width: 380px; margin-bottom: 16px; }
@@ -121,3 +121,6 @@ details.panel > summary { cursor: pointer; }
   .rows.links > li > div { flex: 1 1 100%; }
   .containers { justify-content: flex-start; max-width: none; }
 }
+
+/* AI, OpenClaw */
+.panel-head { margin-bottom: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }

@@ -10,6 +10,7 @@ import { excludeFile, issueKey, originOf, sweepImages } from "../content/moa.ts"
 import { DEFAULT_STATION, STATIONS } from "../content/weather.ts";
 import { ConflictError, createPost, getPost, PUBLIC, updatePost, type PostInput } from "../content/posts.ts";
 import { audit, isUniqueViolation, one, rows, type Row } from "../db.ts";
+import { aiSummary } from "../ops/ai.ts";
 import { foreignImages, mediaIds } from "../lib/markdown.ts";
 import { publicRisks } from "../lib/privacy.ts";
 import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from "../lib/storage.ts";
@@ -45,7 +46,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get("/admin", write, async (req, reply) => {
     const mine = can(req.session, "review") ? null : req.session!.userId;
-    const [posts, releases, items, noUrl, disk, members, alerts] = await Promise.all([
+    const [posts, releases, items, noUrl, disk, members, alerts, ai] = await Promise.all([
       rows(
         pool,
         `SELECT id, title, status, published_at, updated_at FROM posts WHERE (status = 'draft' OR (status = 'published' AND published_at > now())) AND ($1::uuid IS NULL OR author_id = $1)
@@ -63,8 +64,9 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
       can(req.session, "system") && ctx.disk.enabled ? ctx.disk.status(false, 3000).catch(() => null) : null,
       can(req.session, "review") ? waiting(pool) : null,
       can(req.session, "system") ? rows(pool, `SELECT title, detail FROM ops_alerts WHERE resolved_at IS NULL AND acked_at IS NULL ORDER BY opened_at DESC`) : [],
+      can(req.session, "system") ? aiSummary(pool) : null,
     ]);
-    return ctx.page(req, reply, A.dashboard({ session: req.session!, posts, releases, items, noFile: noUrl, disk, alerts, checkedAt: ctx.monitor.checkedAt(), waiting: members }));
+    return ctx.page(req, reply, A.dashboard({ session: req.session!, posts, releases, items, noFile: noUrl, disk, alerts, checkedAt: ctx.monitor.checkedAt(), waiting: members, ai }));
   });
 
   // ---------- 글 ----------

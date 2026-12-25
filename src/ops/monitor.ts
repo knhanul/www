@@ -2,6 +2,8 @@
 import type pg from "pg";
 import { rows, tx, type Queryable } from "../db.ts";
 import { fileSize, kst } from "../lib/text.ts";
+import { expireRuns } from "./ai.ts";
+import { AI_PARTS, aiProblems, expireCommands } from "./openclaw.ts";
 import { DiskError, type DiskAgent, type DiskRun, type ServerStatus } from "./disk.ts";
 
 const EVERY = 5 * 60_000;
@@ -110,14 +112,27 @@ export function createMonitor(pool: pg.Pool, disk: DiskAgent, warn: (m: string) 
   }
   /** 화면과 예약 확인이 겹치면 한 번만 읽는다 */
   const check = () => (running ??= read().finally(() => (running = null)));
-  const tick = () => void check().catch((e: Error) => warn(`server check failed: ${e.message}`));
+  /** AI 연결은 상대가 보내 온 마지막 상태로 확인한다 */
+  const checkAi = () =>
+    tx(pool, async (c) => {
+      await c.query(`SELECT pg_advisory_xact_lock(hashtext('nuni-www-monitor'))`);
+      await expireRuns(c);
+      await expireCommands(c);
+      await syncAlerts(c, aiProblems(await rows(c, `SELECT * FROM ai_connections WHERE last_seen_at IS NOT NULL ORDER BY id`)), AI_PARTS);
+    });
+  let runningAi: Promise<void> | null = null;
+  const tick = () => {
+    if (disk.enabled) void check().catch((e: Error) => warn(`server check failed: ${e.message}`));
+    runningAi = checkAi().catch((e: Error) => warn(`ai check failed: ${e.message}`));
+  };
   return {
     check,
+    checkAi,
     /** 마지막으로 성공한 확인. 가장 최근 확인이 실패했으면 null */
     checkedAt: () => checkedAt,
     alerts: () => rows(pool, `SELECT * FROM ops_alerts WHERE resolved_at IS NULL OR resolved_at > now() - interval '30 days' ORDER BY resolved_at IS NOT NULL, acked_at IS NOT NULL, coalesce(resolved_at, opened_at) DESC LIMIT 100`),
     start() {
-      if (!disk.enabled || timer) return;
+      if (timer) return;
       timer = setInterval(tick, EVERY);
       timer.unref();
       tick();
@@ -125,6 +140,7 @@ export function createMonitor(pool: pg.Pool, disk: DiskAgent, warn: (m: string) 
     async stop() {
       if (timer) clearInterval(timer);
       await running?.catch(() => {});
+      await runningAi;
     },
   };
 }

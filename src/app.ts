@@ -21,6 +21,7 @@ import { createDiskAgent, type DiskAgent } from "./ops/disk.ts";
 import { createMonitor, type Monitor } from "./ops/monitor.ts";
 import { createArchive, type Archive } from "./lib/archive.ts";
 import { createStorage, type Storage } from "./lib/storage.ts";
+import { aiRoutes } from "./routes/ai.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { adminCommunityRoutes } from "./routes/admin-community.ts";
 import { adminItemRoutes } from "./routes/admin-items.ts";
@@ -184,9 +185,12 @@ export async function createApp(cfg: Config) {
   moaRoutes(app, ctx);
   diskRoutes(app, ctx);
   opsRoutes(app, ctx);
+  aiRoutes(app, ctx);
 
   const cleanup = setInterval(() => {
     void pool.query(`DELETE FROM ops_alerts WHERE resolved_at < now() - interval '180 days'`).catch(() => {});
+    void pool.query(`DELETE FROM ai_runs WHERE created_at < now() - interval '180 days'`).catch(() => {});
+    void pool.query(`DELETE FROM ai_commands WHERE created_at < now() - interval '180 days'`).catch(() => {});
     void pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {});
     for (const sweep of [sweepImages, sweepMemberImages]) void sweep(pool, ctx.storage).catch((e: Error) => app.log.warn(`image sweep failed: ${e.message}`));
   }, 6 * 3600_000);
