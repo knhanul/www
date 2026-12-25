@@ -123,3 +123,6 @@ details.panel > summary { cursor: pointer; }
   .disk-items label .hint:last-of-type { margin-left: 30px; }
   .disk-items b { margin-left: auto; }
 }
+
+/* 저장소에서 가져오기 */
+.files-pick { min-width: 0; margin: 8px 0 14px; padding: 0; border: 0; overflow-wrap: anywhere; }

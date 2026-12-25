@@ -14,6 +14,7 @@ import { authRoutes } from "./auth/routes.ts";
 import { loadSession, safeEqual, type Session } from "./auth/sessions.ts";
 import type { Config } from "./config.ts";
 import { sweepImages } from "./content/moa.ts";
+import { createRepo, type RepoSource } from "./content/repo.ts";
 import { createWeather, type WeatherSource } from "./content/weather.ts";
 import { createPool } from "./db.ts";
 import { createDiskAgent, type DiskAgent } from "./ops/disk.ts";
@@ -24,6 +25,7 @@ import { diskRoutes } from "./routes/disk.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { moaRoutes } from "./routes/moa.ts";
 import { publicRoutes } from "./routes/public.ts";
+import { repoRoutes } from "./routes/repo.ts";
 import { layout, type View } from "./views/layout.ts";
 import { messagePage } from "./views/public.ts";
 
@@ -39,6 +41,7 @@ export interface Ctx {
   storage: Storage;
   weather: WeatherSource;
   disk: DiskAgent;
+  repo: RepoSource;
   /** 정적 파일 주소에 내용 해시를 붙인다 */
   asset(p: string): string;
   page(req: FastifyRequest, reply: FastifyReply, view: View): FastifyReply;
@@ -77,6 +80,7 @@ export async function createApp(cfg: Config) {
     storage: createStorage(cfg.dataDir),
     weather: createWeather(cfg.weatherUrl, (m) => app.log.warn(m)),
     disk: createDiskAgent(cfg.diskSocket),
+    repo: createRepo(cfg.repo),
     asset,
     page: (req, reply, view) => {
       const personal = Boolean(req.session) || view.admin !== undefined;
@@ -166,6 +170,7 @@ export async function createApp(cfg: Config) {
   adminItemRoutes(app, ctx);
   moaRoutes(app, ctx);
   diskRoutes(app, ctx);
+  repoRoutes(app, ctx);
 
   const cleanup = setInterval(() => {
     void pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {});

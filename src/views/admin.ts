@@ -219,7 +219,7 @@ export function itemList(o: { session: Session; kind: Kind; items: Row[] }): Vie
   return {
     title: KIND[o.kind].label,
     admin: base,
-    body: html`<div class="admin-head"><h1>${KIND[o.kind].label}</h1><a class="btn primary" href="${base}/new">${o.kind === "service" ? "서비스 추가" : "프로그램 추가"}</a></div>
+    body: html`<div class="admin-head"><h1>${KIND[o.kind].label}</h1><div class="more-actions">${o.kind === "download" && html`<a class="btn" href="${base}/repo">저장소에서 가져오기</a>`}<a class="btn primary" href="${base}/new">${o.kind === "service" ? "서비스 추가" : "프로그램 추가"}</a></div></div>
       <form method="post" action="${base}/order" data-guard>${csrf(o.session)}<ul class="rows panel" data-sortable>${o.items.map(
         (i) => html`<li><input type="hidden" name="id" value="${i.id}"><div><a href="/admin/items/${i.id}">${i.name}</a><p class="hint">${o.kind === "service" ? i.public_url || "주소 없음" : i.release_version ? `기본 버전 ${i.release_version}` : "설치 파일 없음"}</p></div>${itemState(i)}${mover}</li>`,
       )}</ul>${o.items.length > 1 && html`<button class="btn">순서 저장</button>`}</form>`,
@@ -311,7 +311,7 @@ const ACTIONS: Record<string, string> = {
   "post.file_add": "첨부파일 추가", "post.file_delete": "첨부파일 삭제",
   "moa.key": "모아 연결 키 발급", "moa.disconnect": "모아 연결 끊기", "moa.receive": "모아에서 초안 받음", "moa.cancel": "모아 전송 취소", "moa.exclude": "받지 못한 파일 제외",
   "item.create": "서비스·프로그램 추가", "item.update": "서비스·프로그램 수정", "item.publish": "서비스·프로그램 공개", "item.hide": "서비스·프로그램 공개 중지", "item.delete": "서비스·프로그램 삭제", "item.order": "순서 변경",
-  "release.create": "버전 추가", "release.update": "버전 수정", "release.delete": "버전 삭제", "release.file_add": "파일 추가", "release.file_delete": "파일 삭제", "release.verify_failed": "파일 검증 실패",
+  "release.create": "버전 추가", "release.import": "저장소에서 버전 가져옴", "release.update": "버전 수정", "release.delete": "버전 삭제", "release.file_add": "파일 추가", "release.file_delete": "파일 삭제", "release.verify_failed": "파일 검증 실패",
   "disk.run": "디스크 정리 실행",
   "release.review": "버전 검토 요청", "release.back": "버전 초안으로 되돌림", "release.publish": "버전 공개", "release.current": "기본 버전 변경", "release.withdraw": "버전 배포 중지",
 };

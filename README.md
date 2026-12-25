@@ -43,6 +43,7 @@ npm start         # 운영 실행. 시작할 때 마이그레이션도 적용
 | `WEATHER_API_URL` | 홈의 날씨 요약을 읽어 올 주소. `off`이면 바로가기만 보여 줍니다 |
 | `DISK_AGENT_SOCKET` | 서버 디스크 정리 에이전트의 유닉스 소켓(선택) |
 | `OPS_TOKEN` | n8n이 서버 안에서 디스크 API를 부를 때 쓰는 32자 이상의 무작위 값(선택) |
+| `REPO_URL`, `REPO_API_KEY` | 프로그램을 가져올 누니 저장소와 연결 키(선택) |
 | `NUNI_ID_ISSUER`, `NUNI_ID_INTERNAL_URL` | 누니 ID 공개 주소와 서버 간 주소(선택) |
 | `NUNI_ID_CLIENT_ID`, `NUNI_ID_CLIENT_SECRET`, `NUNI_ID_BRAND` | 누니 ID에 등록한 클라이언트 |
 | `SESSION_SECRET` | 32자 이상의 무작위 값 |
@@ -80,6 +81,10 @@ MOA_KEY=연결키 npm run moa:send      # 이미지 2장과 첨부 1개가 있�
 ## 디스크 정리
 
 전체 관리자는 관리 화면의 **디스크 정리**에서 항목별 용량을 보고, 미리보기에서 고른 대상만 정리합니다. 포탈에는 Docker나 서버 폴더 권한이 없습니다. 서버에 따로 설치한 에이전트에 정해진 요청만 보내고, 무엇을 지울 수 있는지는 에이전트가 정합니다. 주고받는 내용은 [docs/disk-agent.md](docs/disk-agent.md)에 있습니다. `npm run demo`에서는 아무것도 지우지 않는 예시 에이전트를 씁니다.
+
+## 저장소에서 프로그램 가져오기
+
+관리 화면의 **다운로드 → 저장소에서 가져오기**에서 누니 저장소(repo.nuni.co.kr)의 버전과 파일을 고르면 포탈에 복사해 초안으로 둡니다. 저장소가 알려 준 SHA-256과 다르면 저장하지 않습니다. 검토와 공개를 마치기 전에는 방문자에게 보이지 않고, 방문자는 저장소가 아니라 포탈에서 파일을 받습니다. 연결 방법은 [docs/repo-import.md](docs/repo-import.md)에 있습니다. `npm run demo`에서는 예시 저장소를 씁니다.
 
 ## 테스트
 
