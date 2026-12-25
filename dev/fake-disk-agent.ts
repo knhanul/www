@@ -4,13 +4,13 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import type { DiskAction, DiskPlan, DiskRun, DiskStatus } from "../src/ops/disk.ts";
+import type { DiskAction, DiskPlan, DiskRun, DiskStatus, ServerStatus } from "../src/ops/disk.ts";
 
 const MB = 1024 ** 2;
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const DAY = 86400_000;
 
-type Sample = { status: Omit<DiskStatus, "running" | "actions"> & { actions: Omit<DiskAction, "last">[] }; plans: Record<string, Pick<DiskPlan, "items" | "kept" | "notes">>; runs: DiskRun[] };
+type Sample = { status: Omit<DiskStatus, "running" | "actions"> & { actions: Omit<DiskAction, "last">[] }; plans: Record<string, Pick<DiskPlan, "items" | "kept" | "notes">>; runs: DiskRun[]; server: Omit<ServerStatus, "disk" | "threshold" | "nas" | "measuredAt"> };
 
 export function sampleDisk(now = Date.now()): Sample {
   const item = (label: string, detail: string, mb: number, daysAgo: number | null, selected = true) => ({ id: crypto.createHash("sha256").update(label).digest("hex").slice(0, 16), label, detail, bytes: Math.round(mb * MB), at: daysAgo === null ? null : iso(now - daysAgo * DAY), selected });
@@ -33,7 +33,28 @@ export function sampleDisk(now = Date.now()): Sample {
   const titles: Record<string, [string, boolean, number]> = {
     "docker-images": ["Docker 미사용 이미지", false, 18500], "build-cache": ["Docker 빌드 캐시", true, 4100], backups: ["배포 전 백업", true, 1800], "old-sources": ["옛 배포 소스", false, 2220], tmp: ["임시 파일", true, 1430], journal: ["시스템 로그", true, 180],
   };
+  const box = (name: string, health: string | null = "healthy", state = "running") => ({ name, state, health, status: state === "running" ? "Up 3 days" : "Exited (0) 2 weeks ago" });
+  const commit = (c: string) => c.repeat(40);
   return {
+    server: {
+      bootedAt: iso(now - 21 * DAY),
+      memory: { total: 3800 * MB, available: 1450 * MB, swapTotal: 2048 * MB, swapFree: 1800 * MB },
+      services: {
+        items: [
+          { name: "sample-app", version: commit("a"), previous: commit("b"), deployedAt: iso(now - DAY), containers: [box("sample-app"), box("sample-app-worker", null)], images: [{ version: commit("a"), at: iso(now - DAY) }, { version: commit("b"), at: iso(now - 4 * DAY) }] },
+          { name: "sample-db", version: null, previous: null, deployedAt: null, containers: [box("sample-db")], images: [] },
+          { name: "sample-old-site", version: null, previous: null, deployedAt: null, containers: [box("sample-old-site", null, "exited")], images: [] },
+          { name: "sample-weather", version: "c1d2e3f", previous: null, deployedAt: iso(now - 9 * DAY), containers: [box("sample-weather")], images: [] },
+        ],
+      },
+      backups: {
+        items: [
+          { key: "sample-db-backup", title: "예시 DB", state: "ok", lastAt: iso(now - 0.4 * DAY), failedAt: null, nextAt: iso(now + 0.6 * DAY), bytes: 41 * MB, count: 7 },
+          { key: "sample-files-backup", title: "예시 파일 (NAS)", state: "failed", lastAt: iso(now - 1.4 * DAY), failedAt: iso(now - 0.4 * DAY), nextAt: iso(now + 0.6 * DAY), bytes: null, count: null },
+          { key: "sample-old-backup", title: "예시 옛 백업", state: "off", lastAt: iso(now - 70 * DAY), failedAt: null, nextAt: null, bytes: 310 * MB, count: 7 },
+        ],
+      },
+    },
     status: {
       disk: { total: 71.6 * 1024 * MB, used: 48.6 * 1024 * MB, free: 23 * 1024 * MB, percent: 68 }, threshold: 75, autoEnabled: false, nas: { ok: true, free: 858 * 1024 * MB }, measuredAt: iso(now),
       actions: Object.entries(titles).map(([key, [title, auto, mb]]) => {
@@ -72,6 +93,7 @@ export async function startFakeDiskAgent(sample = sampleDisk()) {
       const last = (key: string) => runs.find((r) => r.action === key && r.state !== "running");
       return send(200, { ...sample.status, running: runs.find((r) => r.state === "running") ?? null, actions: sample.status.actions.map((a) => { const r = last(a.key); return { ...a, last: r ? { id: r.id, at: r.finishedAt, freed: r.freed, state: r.state } : null }; }) });
     }
+    if (url === "/v1/server") return send(200, { ...sample.server, disk: sample.status.disk, threshold: sample.status.threshold, nas: sample.status.nas, measuredAt: iso() } satisfies ServerStatus);
     if (url === "/v1/runs" && req.method === "GET") return send(200, { runs: runs.map(({ items: _, ...r }) => r) });
     if (url.startsWith("/v1/runs/")) {
       const r = runs.find((x) => x.id === url.slice(9));

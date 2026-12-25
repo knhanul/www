@@ -10,7 +10,7 @@ const state = (s: RunState) => badge(...(STATE[s] ?? ["확인 필요", "gray"]))
 const back = html`<p class="crumb"><a href="/admin/disk">← 디스크 정리</a></p>`;
 
 /** 사용률 막대. 색만으로 알리지 않고 숫자와 배지를 함께 둔다 */
-function meter(s: DiskStatus): Html {
+export function meter(s: Pick<DiskStatus, "disk" | "threshold" | "nas">): Html {
   const { percent, used, total, free } = s.disk;
   const over = percent >= s.threshold;
   return html`<section class="panel disk-meter"><div class="disk-figure"><b>${percent}%</b><span>사용 중</span>${over ? badge(`기준 ${s.threshold}% 넘음`, "red") : badge(`기준 ${s.threshold}% 아래`, "green")}</div>

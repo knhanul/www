@@ -127,6 +127,7 @@ export async function demoSeed(pool: pg.Pool, storage: Storage) {
   await pool.query(`INSERT INTO release_files (id, release_id, filename, size, sha256, verified_at) VALUES ($1, $2, 'demo-only.zip', $3, $4, now())`, [fileId, release!.id, file.size, file.sha256]);
   await pool.query(`UPDATE items SET current_release_id = $2 WHERE id = $1`, [pdf, release!.id]);
   await demoCommunity(pool);
+  await demoOps(pool);
   await pool.query(`INSERT INTO seeds (key) VALUES ('demo')`);
 }
 
@@ -155,4 +156,22 @@ async function demoCommunity(pool: pg.Pool) {
   const ad = (await addComment(pool, a, false, "contribution", cafe, "매장 음악은 여기서 싸게 하세요 https://ad.example"))!;
   await setComment(pool, ad, "public");
   await addReport(pool, b, "comment", ad, "spam", "글과 상관없는 광고입니다.");
+}
+
+/** 관리 링크와 프로젝트. 이름과 주소는 모두 예시다 */
+async function demoOps(pool: pg.Pool) {
+  const id = (await one(
+    pool,
+    `INSERT INTO projects (name, summary, service, repo_url, docs_url, site_url, note) VALUES ('예시 앱', '화면을 확인하려고 넣은 예시 프로젝트', 'sample-app', 'https://github.com/example/sample-app', 'https://docs.example.com/sample-app', 'https://app.example.com/', '배포 전에 백업부터 확인한다.\n화면은 휴대폰에서 한 번 더 본다.') RETURNING id`,
+  ))!.id as number;
+  await pool.query(`INSERT INTO projects (name, summary, status, item_id) VALUES ('예시 프로그램', '설치 파일로 배포하는 프로그램', 'paused', (SELECT id FROM items WHERE slug = 'pdf-compare'))`);
+  await pool.query(`INSERT INTO project_tasks (project_id, title, state) VALUES ($1, '긴 제목도 휴대폰 화면에서 잘리지 않고 끝까지 읽히는지 확인하기', 'doing'), ($1, '로그인 화면 문구 고치기', 'todo'), ($1, '백업 시간 옮기기', 'done')`, [id]);
+  await pool.query(`INSERT INTO deploys (service, version, deployed_at) VALUES ('sample-app', $1, now() - interval '4 days')`, ["b".repeat(40)]);
+  await pool.query(`INSERT INTO deploys (project_id, version, deployed_at, note) VALUES ($1, '0.9', now() - interval '40 days', '처음 공개')`, [id]);
+  await pool.query(
+    `INSERT INTO admin_links (title, url, category, project_id, note, favorite, sort) VALUES
+      ('예시 콘솔', 'https://console.example.com/', '서버', NULL, '용량과 요금 확인', true, 1), ('공유기', 'http://192.168.0.1/', '집', NULL, '집 안에서만 열림', false, 2),
+      ('오류 기록', 'https://logs.example.com/projects/sample-app/a-very-long-path-to-check-the-layout/errors?range=7d', '서버', $1, '', false, 3), ('도메인 관리', 'https://dns.example.com/', '서버', NULL, '', false, 4)`,
+    [id],
+  );
 }

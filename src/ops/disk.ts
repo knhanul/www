@@ -48,6 +48,42 @@ export interface DiskPlan {
   bytes: number;
 }
 
+export interface ServerService {
+  name: string;
+  version: string | null;
+  previous: string | null;
+  deployedAt: string | null;
+  containers: { name: string; state: string; health: string | null; status: string }[];
+  /** 서버에 남아 있어 되돌릴 수 있는 이미지 */
+  images: { version: string; at: string }[];
+}
+export type BackupState = "ok" | "late" | "failed" | "running" | "waiting" | "off";
+export interface ServerBackup {
+  key: string;
+  title: string;
+  state: BackupState;
+  lastAt: string | null;
+  failedAt: string | null;
+  nextAt: string | null;
+  bytes: number | null;
+  count: number | null;
+}
+/** 한 부분을 읽지 못하면 error 에 이유가 있고 items 는 비어 있다 */
+interface Part<T> {
+  items: T[];
+  error?: string;
+}
+export interface ServerStatus {
+  measuredAt: string;
+  bootedAt: string;
+  disk: DiskStatus["disk"];
+  threshold: number;
+  nas: DiskStatus["nas"];
+  memory: { total: number; available: number; swapTotal: number; swapFree: number };
+  services: Part<ServerService>;
+  backups: Part<ServerBackup>;
+}
+
 /** 에이전트가 이유를 적어 거절했거나(409) 연결되지 않았다(503) */
 export class DiskError extends Error {
   readonly status: number;
@@ -90,6 +126,8 @@ export function createDiskAgent(socketPath: string | null) {
   return {
     enabled: socketPath !== null,
     status: (fresh = false, timeout?: number) => call<DiskStatus>("GET", `/v1/status${fresh ? "?fresh=1" : ""}`, undefined, timeout),
+    /** 서비스 버전, 컨테이너, 예약 백업. 옛 에이전트는 이 주소를 몰라 404 로 답한다 */
+    server: () => call<ServerStatus>("GET", "/v1/server", undefined, 20_000),
     runs: async () => (await call<{ runs: DiskRun[] }>("GET", "/v1/runs")).runs,
     run: (id: string) => call<DiskRun>("GET", `/v1/runs/${id}`),
     plan: (action: string) => call<DiskPlan>("POST", "/v1/plans", { action }),

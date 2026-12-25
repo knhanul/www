@@ -18,6 +18,7 @@ import { sweepImages } from "./content/moa.ts";
 import { createWeather, type WeatherSource } from "./content/weather.ts";
 import { createPool } from "./db.ts";
 import { createDiskAgent, type DiskAgent } from "./ops/disk.ts";
+import { createMonitor, type Monitor } from "./ops/monitor.ts";
 import { createArchive, type Archive } from "./lib/archive.ts";
 import { createStorage, type Storage } from "./lib/storage.ts";
 import { adminRoutes } from "./routes/admin.ts";
@@ -27,6 +28,7 @@ import { communityRoutes } from "./routes/community.ts";
 import { diskRoutes } from "./routes/disk.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { moaRoutes } from "./routes/moa.ts";
+import { opsRoutes } from "./routes/ops.ts";
 import { publicRoutes } from "./routes/public.ts";
 import { layout, type View } from "./views/layout.ts";
 import { messagePage } from "./views/public.ts";
@@ -44,6 +46,7 @@ export interface Ctx {
   archive: Archive;
   weather: WeatherSource;
   disk: DiskAgent;
+  monitor: Monitor;
   /** 정적 파일 주소에 내용 해시를 붙인다 */
   asset(p: string): string;
   page(req: FastifyRequest, reply: FastifyReply, view: View): FastifyReply;
@@ -76,13 +79,15 @@ export async function createApp(cfg: Config) {
     }
     return `/assets/${p}?v=${h}`;
   };
+  const disk = createDiskAgent(cfg.diskSocket);
   const ctx: Ctx = {
     cfg,
     pool,
     storage: createStorage(cfg.dataDir),
     archive: createArchive(cfg.releaseArchiveDir, (m) => app.log.warn(m)),
     weather: createWeather(cfg.weatherUrl, (m) => app.log.warn(m)),
-    disk: createDiskAgent(cfg.diskSocket),
+    disk,
+    monitor: createMonitor(pool, disk, (m) => app.log.warn(m)),
     asset,
     page: (req, reply, view) => {
       const personal = Boolean(req.session) || view.admin !== undefined;
@@ -178,14 +183,17 @@ export async function createApp(cfg: Config) {
   adminCommunityRoutes(app, ctx);
   moaRoutes(app, ctx);
   diskRoutes(app, ctx);
+  opsRoutes(app, ctx);
 
   const cleanup = setInterval(() => {
+    void pool.query(`DELETE FROM ops_alerts WHERE resolved_at < now() - interval '180 days'`).catch(() => {});
     void pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {});
     for (const sweep of [sweepImages, sweepMemberImages]) void sweep(pool, ctx.storage).catch((e: Error) => app.log.warn(`image sweep failed: ${e.message}`));
   }, 6 * 3600_000);
   cleanup.unref();
   app.addHook("onClose", async () => {
     clearInterval(cleanup);
+    await ctx.monitor.stop();
     await pool.end();
   });
   return { app, pool, ctx };

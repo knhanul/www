@@ -32,21 +32,22 @@ const releaseState = (r: Row) => badge(...RELEASE_STATE[r.status]!);
 
 // ---------- 할 일 ----------
 const diskRow = (d: DiskStatus | null) => html`<li><a href="/admin/disk">서버 디스크</a>${d ? badge(`${d.disk.percent}% 사용${d.disk.percent >= d.threshold ? ", 정리 필요" : ""}`, d.disk.percent >= d.threshold ? "red" : "green") : badge("조회 안 됨", "gray")}</li>`;
-export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[]; disk: DiskStatus | null; waiting: { contributions: number; comments: number; reports: number } | null }): View {
+export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[]; disk: DiskStatus | null; alerts: Row[]; checkedAt: Date | null; waiting: { contributions: number; comments: number; reports: number } | null }): View {
   const w = o.waiting;
   const members = w ? ([["신고", w.reports, "reports", "red"], ["검토할 글", w.contributions, "contributions", "amber"], ["검토할 댓글", w.comments, "comments", "amber"]] as const).filter(([, n]) => n > 0) : [];
-  const todo = members.length + o.releases.length + o.items.length + o.noFile.length + o.posts.length;
+  const todo = o.alerts.length + members.length + o.releases.length + o.items.length + o.noFile.length + o.posts.length;
   return {
     title: "할 일",
     admin: "/admin",
     body: html`<div class="admin-head"><h1>할 일</h1><a class="btn primary" href="/admin/posts/new">새 글 쓰기</a></div>
       ${!todo && html`<p class="empty">지금 처리할 일이 없습니다.</p>`}
+      ${o.alerts.length > 0 && html`<section class="panel"><h2>운영 알림</h2><ul class="rows">${o.alerts.map((a) => html`<li><div><a href="/admin/server#alerts">${a.title}</a><p class="hint">${a.detail}</p></div>${badge("확인 필요", "red")}</li>`)}</ul></section>`}
       ${members.length > 0 && html`<section class="panel"><h2>회원이 보낸 것</h2><ul class="rows">${members.map(([label, n, at, tone]) => html`<li><a href="/admin/community#${at}">${label}</a>${badge(`${n}건`, tone)}</li>`)}</ul></section>`}
       ${o.releases.length > 0 && html`<section class="panel"><h2>공개를 기다리는 버전</h2><ul class="rows">${o.releases.map((r) => html`<li><a href="/admin/releases/${r.id}">${r.name} ${r.version}</a>${badge("검토 중", "amber")}</li>`)}</ul></section>`}
       ${o.posts.length > 0 && html`<section class="panel"><h2>쓰는 중이거나 예약한 글</h2><ul class="rows">${o.posts.map((p) => html`<li><a href="/admin/posts/${p.id}">${p.title}</a>${postState(p)}</li>`)}</ul></section>`}
       ${o.items.length > 0 && html`<section class="panel"><h2>확인이 필요한 서비스와 프로그램</h2><ul class="rows">${o.items.map((i) => html`<li><div><a href="/admin/items/${i.id}">${i.name}</a>${i.admin_note && html`<p class="hint">${i.admin_note}</p>`}</div>${badge("초안")}</li>`)}</ul></section>`}
       ${o.noFile.length > 0 && html`<section class="panel"><h2>설치 파일이 없는 프로그램</h2><ul class="rows">${o.noFile.map((i) => html`<li><a href="/admin/items/${i.id}#releases">${i.name}</a>${badge("파일 없음", "amber")}</li>`)}</ul></section>`}
-      ${can(o.session, "system") && html`<section class="panel"><h2>운영 상태</h2><ul class="rows">${diskRow(o.disk)}${["백업", "AI 작업"].map((n) => html`<li><span>${n}</span>${badge("연결 필요", "gray")}</li>`)}</ul>
+      ${can(o.session, "system") && html`<section class="panel"><h2>운영 상태</h2><ul class="rows">${diskRow(o.disk)}<li><div><a href="/admin/server">서비스와 백업</a><p class="hint">${o.checkedAt ? `${kst(o.checkedAt)}에 마지막으로 확인` : "아직 확인하지 못함"}</p></div>${o.checkedAt ? badge(o.alerts.length ? `알림 ${o.alerts.length}건` : "새 알림 없음", o.alerts.length ? "red" : "green") : badge("조회 안 됨", "gray")}</li><li><span>AI 작업</span>${badge("연결 필요", "gray")}</li></ul>
         <p class="hint">‘연결 필요’는 조회 기능을 아직 연결하지 않은 항목입니다.</p></section>`}
       <p class="hint">${kst(new Date())} 기준</p>`,
   };
@@ -232,8 +233,8 @@ export function itemList(o: { session: Session; kind: Kind; items: Row[] }): Vie
 }
 
 const tri = (name: string, label: string, value: string, hint = "") => html`<label class="field"><span class="label">${label}</span><select name="${name}">${[["unknown", "확인 전"], ["yes", "지원"], ["no", "지원 안 함"]].map(([k, l]) => html`<option value="${k}"${attr((value ?? "unknown") === k, "selected")}>${l}</option>`)}</select>${hint && html`<span class="hint">${hint}</span>`}</label>`;
-const area = (name: string, label: string, value: string, rows = 4) => html`<label class="field"><span class="label">${label}</span><textarea name="${name}" rows="${rows}">${value}</textarea></label>`;
-const input = (name: string, label: string, value: string, o: { hint?: string; type?: string; required?: boolean; max?: number } = {}) =>
+export const area = (name: string, label: string, value: string, rows = 4) => html`<label class="field"><span class="label">${label}</span><textarea name="${name}" rows="${rows}">${value}</textarea></label>`;
+export const input = (name: string, label: string, value: string, o: { hint?: string; type?: string; required?: boolean; max?: number } = {}) =>
   html`<label class="field"><span class="label">${label}</span><input name="${name}" type="${o.type ?? "text"}" value="${value}" maxlength="${o.max ?? 200}"${attr(o.required, "required")}>${o.hint && html`<span class="hint">${o.hint}</span>`}</label>`;
 const shotRow = (s: { id: string; alt: string }) => html`<li><img src="${s.id ? `/media/${s.id}` : ""}" alt=""><input type="hidden" name="shot_id" value="${s.id}"><input name="shot_alt" value="${s.alt}" placeholder="무엇이 보이는 화면인지" aria-label="화면 설명" maxlength="200"${attr(s.id, "required")}><button type="button" class="btn sm" data-remove>빼기</button></li>`;
 
@@ -324,6 +325,8 @@ const ACTIONS: Record<string, string> = {
   "community.publish": "회원 글 승인", "community.close": "회원 글에 답변", "community.return": "회원 글 돌려보냄", "community.hide": "회원 글 내림", "community.delete": "회원 글 삭제",
   "comment.public": "댓글 승인", "comment.hidden": "댓글 숨김", "report.dismiss": "신고 확인, 그대로 둠", "report.hide": "신고받은 글·댓글 내림",
   "disk.run": "디스크 정리 실행",
+  "link.save": "관리 링크 저장", "link.import": "관리 링크 여러 개 추가", "link.delete": "관리 링크 삭제", "link.order": "관리 링크 순서 변경",
+  "project.save": "프로젝트 저장", "project.delete": "프로젝트 삭제", "project.deploy": "배포 기록 추가", "project.deploy_delete": "배포 기록 삭제", "alert.ack": "운영 알림 확인",
   "release.review": "버전 검토 요청", "release.back": "버전 초안으로 되돌림", "release.publish": "버전 공개", "release.current": "기본 버전 변경", "release.withdraw": "버전 배포 중지",
 };
 
