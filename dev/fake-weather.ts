@@ -14,9 +14,22 @@ export function sampleNow(station: string, name: string, now = Date.now()) {
       values: { ta: -3.2, hm: 61, rn1: 0, ws: 2.1, vec: 310, windDir: "북서풍", pty: "눈날림" as unknown },
       compare: { ta: [{ id: "all", diff: -1.8 }, { id: "r10", diff: -2.4 }, { id: "r5", diff: -2.9 }] },
     },
-    day: { max: { kind: "fcst", value: 1 as number | null }, min: { kind: "fcst", value: -7 as number | null } },
+    // 새벽 예보라 저녁에는 맞지 않는 값. 포탈은 쓰지 않는다
+    day: { max: { kind: "fcst", value: 2 }, min: { kind: "fcst", value: 0 } },
     part: "now",
   };
+}
+
+/** /api/rt/today 와 같은 모양. 지난 시각은 관측(obs), 남은 시각은 예보(fcst) */
+export function sampleToday(station: string, name: string, now = Date.now()) {
+  const text = kstText(now);
+  const date = text.slice(0, 10);
+  const hours = Array.from({ length: 24 }, (_, hour) => {
+    const ta = hour === 0 ? 1 : hour === 23 ? -7 : -3.2;
+    const past = hour <= Number(text.slice(11, 13));
+    return { hour, time: `${date} ${String(hour).padStart(2, "0")}:00:00`, obs: past ? ta : null, fcst: past ? null : ta, base: { all: 0.1, r10: 20, r5: -20 } } as { hour: number; time: string; obs: number | null; fcst: number | null; base: object };
+  });
+  return { ok: true, now: text.slice(0, 16), date, station: { id: station, name }, hours };
 }
 
 /** /api/rt/stories 와 같은 모양 */
@@ -70,7 +83,7 @@ export async function startFakeWeather(port = 0, host = "127.0.0.1") {
     if (fake.respond) return fake.respond(req, res);
     const url = new URL(req.url!, "http://x");
     const station = url.searchParams.get("station") ?? "";
-    const answers: Record<string, () => unknown> = { stories: () => sampleStories(station, station), "date-weather": sampleHistory, similar: () => sampleSimilar(station, station), highlights: () => sampleQuestions(station) };
+    const answers: Record<string, () => unknown> = { today: () => sampleToday(station, station), stories: () => sampleStories(station, station), "date-weather": sampleHistory, similar: () => sampleSimilar(station, station), highlights: () => sampleQuestions(station) };
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify((answers[url.pathname.split("/").at(-1)!] ?? (() => sampleNow(station, station)))()));
   });
   await new Promise<void>((r) => server.listen(port, host, r));
