@@ -16,12 +16,14 @@ export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = isUuid(id)
       ? await one(
           pool,
-          `SELECT sha256, EXISTS (SELECT 1 FROM asset_refs r LEFT JOIN posts p ON p.id = r.post_id LEFT JOIN items i ON i.id = r.item_id
-                   WHERE r.asset_id = a.id AND ((${PUBLIC}) OR i.status = 'published')) AS open FROM assets a WHERE id = $1`,
+          `SELECT sha256, owner_id, by_member, EXISTS (SELECT 1 FROM asset_refs r LEFT JOIN posts p ON p.id = r.post_id LEFT JOIN items i ON i.id = r.item_id LEFT JOIN contributions c ON c.id = r.contribution_id
+                   WHERE r.asset_id = a.id AND ((${PUBLIC}) OR i.status = 'published' OR c.state = 'public')) AS open FROM assets a WHERE id = $1`,
           [id],
         )
       : null;
-    if (!a || !(a.open || isStaff(req.session))) return ctx.notFound(req, reply);
+    // 회원이 올린 이미지는 승인 전까지 올린 사람과 검토자만 본다
+    const inside = a?.by_member ? can(req.session, "review") || (req.session && a.owner_id === req.session.userId) : isStaff(req.session);
+    if (!a || !(a.open || inside)) return ctx.notFound(req, reply);
     const etag = `"${a.sha256.slice(0, 32)}${og ? "-og" : ""}"`;
     reply.header("cache-control", a.open ? "no-cache" : "private, no-store").header("etag", etag);
     if (req.headers["if-none-match"] === etag) return reply.code(304).send();

@@ -13,6 +13,8 @@ export interface View {
   article?: { publishedAt: Date; updatedAt: Date; author: string };
   /** 관리 화면이면 현재 메뉴 */
   admin?: string;
+  /** 회원이 글이나 댓글을 쓰는 화면. 입력 폼의 모양과 편집기를 함께 읽는다 */
+  forms?: boolean;
 }
 interface Env {
   cfg: Config;
@@ -33,6 +35,7 @@ const NAV = [
 export const ADMIN_NAV: [string, string, Perm][] = [
   ["/admin", "할 일", "write"],
   ["/admin/posts", "글", "write"],
+  ["/admin/community", "회원 글", "review"],
   ["/admin/series", "시리즈·분류", "review"],
   ["/admin/home", "홈 화면", "review"],
   ["/admin/services", "서비스", "release"],
@@ -64,6 +67,8 @@ export function layout(v: View, env: Env): Html {
   const desc = v.description || DESCRIPTION;
   const title = v.canonical === "/" ? `누니 · ${TAGLINE}` : `${v.title} · 누니`;
   const isAdmin = v.admin !== undefined;
+  // 로그인하지 않은 화면에는 쓸 수 있는 폼이 없다
+  const hasForms = isAdmin || Boolean(v.forms && env.session);
   const links = NAV.map(([href, label]) => html`<a href="${href}"${raw(env.path.startsWith(href) ? ` aria-current="page"` : "")}>${label}</a>`);
   const jsonld = v.article && {
     "@context": "https://schema.org",
@@ -96,10 +101,11 @@ ${
 <link rel="apple-touch-icon" href="${env.asset("brand/apple-touch-icon.png")}">
 <link rel="stylesheet" href="/assets/fonts/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="${env.asset("site.css")}">
-${isAdmin && html`<link rel="stylesheet" href="${env.asset("admin.css")}"><meta name="csrf" content="${env.session?.csrf}"><script src="${env.asset("admin.js")}" defer></script>`}
+${hasForms && html`<link rel="stylesheet" href="${env.asset("forms.css")}"><meta name="csrf" content="${env.session?.csrf}" data-images="${isAdmin ? "/admin/images" : "/together/images"}"><script src="${env.asset("editor.js")}" defer></script>`}
+${isAdmin && html`<link rel="stylesheet" href="${env.asset("admin.css")}"><script src="${env.asset("admin.js")}" defer></script>`}
 <script src="${env.asset("site.js")}" defer></script>
 ${jsonld && raw(`<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, "\\u003c")}</script>`)}
-</head><body${raw(isAdmin ? ` class="is-admin"` : "")}>
+</head><body${raw(hasForms ? ` class="has-forms${isAdmin ? " is-admin" : ""}"` : "")}>
 <a class="skip" href="#main">본문 바로가기</a>
 <header class="top"><div class="wrap top-in">
   <a class="logo" href="/"><img src="${env.asset("brand/nuni_logo.svg")}" alt="누니 홈" width="81" height="36"></a>

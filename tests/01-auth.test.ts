@@ -109,7 +109,7 @@ describe("누니 ID 로그인", () => {
 describe("관리자 접근 제어", () => {
   const pages: Record<string, string[]> = {
     write: ["/admin", "/admin/posts", "/admin/posts/new"],
-    review: ["/admin/series", "/admin/home"],
+    review: ["/admin/series", "/admin/home", "/admin/community"],
     release: ["/admin/services", "/admin/downloads", "/admin/services/new"],
     system: ["/admin/users"],
   };

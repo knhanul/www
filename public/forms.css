@@ -1,0 +1,39 @@
+/* 폼과 목록: 관리 화면과 회원 글쓰기가 함께 쓴다 */
+.crumb { color: var(--blue); font-weight: 600; }
+.hint { color: var(--muted); font-size: 14px; font-weight: 400; }
+.rows > li { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.rows > li + li { border-top: 1px solid var(--line); }
+.rows > li > :first-child:not(input), .rows > li > input + div { flex: 1; min-width: 0; }
+.rows a { font-weight: 600; }
+.rows a:hover { color: var(--blue); }
+.flash { margin-bottom: 16px; padding: 12px 16px; border-radius: 8px; background: #dff5e9; color: #0b6b40; }
+.flash.err { background: #fde6e6; color: #a42525; }
+.field { display: block; margin: 0 0 16px; border: 0; padding: 0; min-width: 0; }
+.label { display: block; margin-bottom: 5px; font-size: 14px; font-weight: 600; }
+.has-forms main :is(input:not([type="checkbox"], [type="file"], [type="hidden"]), select, textarea) { width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid #c3d0e4; border-radius: 8px; background: #fff; }
+.has-forms main textarea { resize: vertical; line-height: 1.6; }
+.check { display: flex; align-items: center; gap: 9px; min-height: 36px; }
+.check input { width: 18px; height: 18px; flex: none; accent-color: var(--blue); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.btn.sm { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.btn.danger { color: #b32929; border-color: #ecc4c4; }
+.form-actions, .more-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.more-actions { margin-top: 20px; }
+.editor { margin-bottom: 16px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; background: #fff; border: 1px solid #c3d0e4; border-bottom: 0; border-radius: 8px 8px 0 0; }
+.toolbar button { min-height: 36px; padding: 4px 12px; border: 0; border-radius: 6px; background: none; font-size: 14px; font-weight: 600; cursor: pointer; }
+.toolbar button:hover { background: #ebf1fa; }
+.has-forms main .editor textarea { border-radius: 0 0 8px 8px; font-size: 16px; line-height: 1.75; }
+form > .check + .form-actions { margin-top: 14px; }
+.actions + .block { margin-top: 44px; }
+blockquote.answer { margin: 0; }
+ul.hint { margin-bottom: 14px; padding-left: 18px; list-style: disc; }
+.rows form > .check + .form-actions { margin-top: 14px; }
+.actions + .block { margin-top: 44px; }
+blockquote.answer { margin: 0; }
+ul.hint { margin: 4px 0 0; }
+@media (max-width: 600px) {
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .rows > li { flex-wrap: wrap; }
+  .rows.stack > li > :first-child { flex: 1 1 100%; }
+}
