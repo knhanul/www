@@ -1,8 +1,7 @@
-import type { Session } from "../auth/sessions.ts";
-import { PERM_LABEL } from "../auth/permissions.ts";
-import { itemPath, KIND, type Kind, type Release } from "../content/catalog.ts";
+import { itemPath, KIND, type Highlight, type Kind, type Release, type ShowcaseEntry } from "../content/catalog.ts";
 import type { Weather } from "../content/weather.ts";
 import type { BlockKey, HomeData } from "../content/home.ts";
+import { KINDS, type ContributionKind } from "../content/community.ts";
 import { PAGE_SIZE } from "../content/posts.ts";
 import type { Row } from "../db.ts";
 import { html, type Html } from "../lib/html.ts";
@@ -12,10 +11,10 @@ import { TAGLINE, type View } from "./layout.ts";
 
 export const postPath = (p: Row): string => `/stories/${encodeURIComponent(p.slug)}`;
 const summaryOf = (p: Row, max?: number): string => p.summary || excerpt(p.body, max);
-const wrap = (body: Html, cls = "") => html`<div class="wrap page ${cls}">${body}</div>`;
-const head = (title: string, lead = "") => html`<header class="page-head"><h1>${title}</h1>${lead && html`<p>${lead}</p>`}</header>`;
-const empty = (text: string) => html`<p class="empty">${text}</p>`;
-const time = (d: Date) => html`<time datetime="${new Date(d).toISOString()}">${kstDate(d)}</time>`;
+export const wrap = (body: Html, cls = "") => html`<div class="wrap page ${cls}">${body}</div>`;
+export const head = (title: string, lead = "") => html`<header class="page-head"><h1>${title}</h1>${lead && html`<p>${lead}</p>`}</header>`;
+export const empty = (text: string) => html`<p class="empty">${text}</p>`;
+export const time = (d: Date) => html`<time datetime="${new Date(d).toISOString()}">${kstDate(d)}</time>`;
 
 export function messagePage(title: string, text: string, action?: { href: string; label: string }): View {
   return { title, body: wrap(html`<div class="message"><h1>${title}</h1><p>${text}</p>${action && html`<a class="btn primary" href="${action.href}">${action.label}</a>`}</div>`) };
@@ -29,6 +28,11 @@ const meta = (p: Row) => html`<p class="meta">${p.category && html`<span class="
 const storyRow = (p: Row) => html`<li><a class="story${p.cover_id ? "" : " no-cover"}" href="${postPath(p)}">
   <div><h3>${p.title}</h3><p class="sum">${summaryOf(p)}</p>${meta(p)}</div>${cover(p)}</a></li>`;
 const storyList = (posts: Row[]) => html`<ul class="stories">${posts.map(storyRow)}</ul>`;
+
+export const contributionPath = (c: Row): string => `/together/${c.id}`;
+/** 공개된 회원 글 목록 */
+export const contributionList = (list: Row[]) => html`<ul class="contribs">${list.map((c) => html`<li><a href="${contributionPath(c)}"><h3>${c.title}</h3><p class="sum">${excerpt(c.body)}</p>
+  <p class="meta"><span class="cat">${KINDS[c.kind as ContributionKind].label}</span>${c.item_public && html`<span>${c.item_name}</span>`}<span>${c.author}</span>${time(c.published_at)}${c.answer && html`<span>답변 있음</span>`}${c.comments > 0 && html`<span>댓글 ${c.comments}</span>`}</p></a></li>`)}</ul>`;
 
 export const itemIcon = (i: Row, size = 48): Html => {
   const src = i.icon_id ? `/media/${i.icon_id}` : i.icon_path || "/assets/brand/nuni_icon.svg";
@@ -48,11 +52,20 @@ const itemList = (items: Row[]) => html`<ul class="items">${items.map(itemRow)}<
 const section = (title: string, more: string, body: Html) =>
   html`<section class="block"><header class="block-head"><h2>${title}</h2>${more && html`<a href="${more}">모두 보기</a>`}</header>${body}</section>`;
 
+/** 서비스에서 온 콘텐츠. 누르면 그 서비스가 열린다 */
+const highlightList = (list: Highlight[]) => html`<ul class="highlights">${list.map(
+  (h) => html`<li><a href="${h.href}"><h4>${h.title}</h4>${h.text && html`<p>${h.text}</p>`}${h.note && html`<p class="meta">${h.note}</p>`}</a></li>`,
+)}</ul>`;
+const showcaseList = (entries: ShowcaseEntry[]) => html`<div class="showcase">${entries.map(
+  ({ item: i, highlights }) => html`<article><header>${itemIcon(i, 40)}<div><h3><a href="${itemPath(i)}">${i.name}</a></h3><p class="meta">${i.access_note || i.tagline}</p></div></header>${highlightList(highlights)}</article>`,
+)}</div>`;
+
 // ---------- 홈 ----------
 export function homePage(d: HomeData): View {
   const [main, ...subs] = d.featured;
   // 자료가 없는 블록은 접는다
   const blocks: Record<BlockKey, Html | false | undefined> = {
+    showcase: d.showcase.length > 0 && section("서비스에서 만나는 이야기", "/services", showcaseList(d.showcase)),
     featured:
       main &&
       html`<section class="lead${main.cover_id ? "" : " no-cover"}${subs.length ? "" : " alone"}" aria-label="추천 글">
@@ -69,7 +82,7 @@ export function homePage(d: HomeData): View {
       )}</div>`),
     services: d.services.length > 0 && section("서비스", "/services", itemList(d.services)),
     downloads: d.downloads.length > 0 && section("다운로드", "/downloads", itemList(d.downloads)),
-    community: false, // 회원 글은 05단계에서 채운다
+    community: d.community.length > 0 && section("회원이 보내온 글", "/together?kind=story", contributionList(d.community)),
   };
   const shown = d.order.map((k) => blocks[k]).filter(Boolean);
   return {
@@ -80,7 +93,7 @@ export function homePage(d: HomeData): View {
 }
 
 // ---------- 이야기 ----------
-function pager(base: string, params: Record<string, string>, page: number, total: number): Html | false {
+export function pager(base: string, params: Record<string, string>, page: number, total: number): Html | false {
   const pages = Math.ceil(total / PAGE_SIZE);
   if (pages <= 1) return false;
   const link = (n: number) => `${base}?${new URLSearchParams({ ...params, page: String(n) })}`;
@@ -88,7 +101,7 @@ function pager(base: string, params: Record<string, string>, page: number, total
     <span>${page} / ${pages}</span>${page < pages ? html`<a rel="next" href="${link(page + 1)}">다음</a>` : html`<span></span>`}</nav>`;
 }
 
-export function storiesPage(o: { posts: Row[]; total: number; page: number; categories: Row[]; category?: Row; tag?: string }): View {
+export function storiesPage(o: { posts: Row[]; total: number; page: number; categories: Row[]; category?: Row; tag?: string; showcase: ShowcaseEntry[] }): View {
   const params: Record<string, string> = { ...(o.category ? { category: o.category.slug } : {}), ...(o.tag ? { tag: o.tag } : {}) };
   const title = o.tag ? `#${o.tag}` : (o.category?.name ?? "이야기");
   const qs = new URLSearchParams({ ...params, ...(o.page > 1 ? { page: String(o.page) } : {}) }).toString();
@@ -99,12 +112,13 @@ export function storiesPage(o: { posts: Row[]; total: number; page: number; cate
       <nav class="chips" aria-label="분류"><a href="/stories"${!o.category && !o.tag && html` aria-current="page"`}>전체</a>${o.categories.map(
         (c) => html`<a href="/stories?category=${encodeURIComponent(c.slug)}"${c.id === o.category?.id && html` aria-current="page"`}>${c.name}</a>`,
       )}</nav>
-      ${o.posts.length ? storyList(o.posts) : empty("아직 올린 글이 없습니다.")}${pager("/stories", params, o.page, o.total)}`),
+      ${o.posts.length > 0 && storyList(o.posts)}${o.showcase.length > 0 && section("서비스에서 만나는 이야기", "/services", showcaseList(o.showcase))}
+      ${!o.posts.length && !o.showcase.length && empty("아직 올린 글이 없습니다.")}${pager("/stories", params, o.page, o.total)}`),
   };
 }
 
-export function searchPage(o: { q: string; posts: Row[]; items: Row[]; total: number; page: number }): View {
-  const found = o.posts.length + o.items.length > 0;
+export function searchPage(o: { q: string; posts: Row[]; items: Row[]; members: Row[]; total: number; page: number }): View {
+  const found = o.posts.length + o.items.length + o.members.length > 0;
   return {
     title: o.q ? `‘${o.q}’ 검색` : "검색",
     body: wrap(html`${head("검색")}
@@ -112,11 +126,12 @@ export function searchPage(o: { q: string; posts: Row[]; items: Row[]; total: nu
       ${o.q && !found && empty(`‘${o.q}’에 맞는 결과가 없습니다. 다른 낱말로 찾아보세요.`)}
       ${o.items.length > 0 && html`<section class="block"><h2>서비스와 다운로드</h2>${itemList(o.items)}</section>`}
       ${o.posts.length > 0 && html`<section class="block"><h2>이야기 ${o.total}</h2>${storyList(o.posts)}</section>`}
+      ${o.members.length > 0 && html`<section class="block"><h2>회원이 쓴 글</h2>${contributionList(o.members)}</section>`}
       ${pager("/search", { q: o.q }, o.page, o.total)}`),
   };
 }
 
-export function storyPage(o: { post: Row; items: Row[]; files: Row[]; series: Row | null; seriesPosts: Row[]; next: Row | null; preview?: Html }): View {
+export function storyPage(o: { post: Row; items: Row[]; files: Row[]; series: Row | null; seriesPosts: Row[]; next: Row | null; preview?: Html; comments?: Html }): View {
   const p = o.post;
   const at = o.seriesPosts.findIndex((x) => x.id === p.id);
   const prevPart = at > 0 ? o.seriesPosts[at - 1] : undefined;
@@ -147,6 +162,7 @@ export function storyPage(o: { post: Row; items: Row[]; files: Row[]; series: Ro
           ? html`<nav class="around" aria-label="시리즈 이동">${prevPart ? html`<a rel="prev" href="${postPath(prevPart)}"><small>이전 편</small>${prevPart.title}</a>` : html`<span></span>`}${nextPart && html`<a rel="next" href="${postPath(nextPart)}"><small>다음 편</small>${nextPart.title}</a>`}</nav>`
           : o.next && html`<nav class="around" aria-label="다음 글"><span></span><a href="${postPath(o.next)}"><small>다음 글</small>${o.next.title}</a></nav>`
       }
+      ${o.comments}
     </article>`,
   };
 }
@@ -189,7 +205,7 @@ const releaseFiles = (r: Release) => html`<ul class="files">${r.files.map(
     <details><summary>파일 검증값(SHA-256)</summary><code>${f.sha256}</code></details></li>`,
 )}</ul>`;
 
-export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: Release[]; preview?: Html }): View {
+export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: Release[]; highlights: Highlight[]; preview?: Html; loginOn?: boolean }): View {
   const i = o.item;
   const service = i.kind === "service";
   const current = o.releases.find((r) => r.id === i.current_release_id);
@@ -217,28 +233,19 @@ export function itemPage(o: { item: Row; shots: Row[]; posts: Row[]; releases: R
       ${!service && html`<section id="get"><h2>다운로드</h2>${current ? releaseFiles(current) : html`<p class="notice">지금 받을 수 있는 설치 파일이 없습니다. 준비되면 이 자리에 올립니다.</p>`}</section>`}
       ${o.shots.length > 0 && html`<div class="shots">${o.shots.map((s) => html`<img src="/media/${s.id}" alt="${s.alt}" width="${s.width}" height="${s.height}" loading="lazy">`)}</div>`}
       ${i.description && html`<div class="prose">${renderMarkdown(i.description)}</div>`}
+      ${o.highlights.length > 0 && html`<section><h2>대표 콘텐츠</h2>${highlightList(o.highlights)}</section>`}
       ${service && installGuide(i)}
       ${i.install_guide && html`<section><h2>설치 방법</h2><div class="prose">${renderMarkdown(i.install_guide)}</div></section>`}
       ${current?.changelog && html`<section><h2>${current.version}에서 달라진 점</h2><div class="prose">${renderMarkdown(current.changelog)}</div></section>`}
       ${older.length > 0 && html`<section><h2>다른 버전</h2>${older.map((r) => html`<details class="older"><summary>${r.version} <span class="meta">${kstDate(`${r.released_on}T00:00:00+09:00`)}</span></summary>${r.changelog && html`<div class="prose">${renderMarkdown(r.changelog)}</div>`}${releaseFiles(r)}</details>`)}</section>`}
       ${i.terms && html`<section><h2>사용 조건</h2><div class="prose">${renderMarkdown(i.terms)}</div></section>`}
       ${o.posts.length > 0 && html`<section><h2>관련 이야기</h2>${storyList(o.posts)}</section>`}
-      ${i.contact_url && html`<p class="contact"><a href="${i.contact_url}" rel="noopener">문의하기</a></p>`}
+      ${(o.loginOn || i.contact_url) && html`<p class="contact">${o.loginOn && html`<a href="/together/new?kind=question&amp;item=${encodeURIComponent(i.slug)}" rel="nofollow">질문하기</a><a href="/together/new?kind=bug&amp;item=${encodeURIComponent(i.slug)}" rel="nofollow">오류 알리기</a>`}${i.contact_url && html`<a href="${i.contact_url}" rel="noopener">문의하기</a>`}</p>`}
     </div>`,
   };
 }
 
 // ---------- 그 밖의 화면 ----------
-export function togetherPage(s: Session | null, loginOn: boolean): View {
-  return {
-    title: "함께하기",
-    canonical: "/together",
-    body: wrap(html`${head("함께하기", "써 본 이야기, 궁금한 점, 고칠 점을 나누는 곳입니다.")}
-      <div class="prose"><p>글과 댓글을 직접 남기는 기능은 아직 준비하고 있습니다. 그동안 오류나 개선 의견은 <a href="https://github.com/knhanul" rel="noopener">GitHub</a>의 각 프로그램 저장소에 남겨 주세요.</p>
-      ${!s && loginOn && html`<p>누니 ID가 있으면 <a href="/auth/nuni/login?next=/together" rel="nofollow">미리 로그인</a>해 볼 수 있습니다. 글을 읽고 프로그램을 받는 데는 로그인이 필요 없습니다.</p>`}</div>`),
-  };
-}
-
 export function aboutPage(): View {
   return {
     title: "누니 소개",
@@ -246,15 +253,6 @@ export function aboutPage(): View {
     body: wrap(html`${head("누니 소개")}<div class="prose">
       <p>누니는 필요한 도구를 직접 만들고, 만들면서 겪은 일과 쓰는 방법을 글로 남기는 개인 포탈입니다.</p>
       <p><a href="/stories">이야기</a>에서 글을 읽고, <a href="/services">서비스</a>는 브라우저에서 바로 열고, <a href="/downloads">다운로드</a>에서 Windows 프로그램을 살펴볼 수 있습니다.</p>
-      <h2 id="contact">문의</h2><p><a href="https://github.com/knhanul" rel="noopener">github.com/knhanul</a>의 각 프로그램 저장소에 남겨 주세요.</p></div>`),
-  };
-}
-
-export function mePage(s: Session, issuer: string): View {
-  return {
-    title: "내 계정",
-    body: wrap(html`${head(s.nickname || "내 계정")}<dl class="facts"><div><dt>로그인</dt><dd>누니 ID</dd></div>
-      <div><dt>포탈 권한</dt><dd>${s.perms.length ? s.perms.map((p) => PERM_LABEL[p]).join(", ") : "회원"}</dd></div></dl>
-      <p class="actions"><a class="btn" href="${issuer}/me">누니 ID에서 계정 관리</a></p>`),
+      <h2 id="contact">문의</h2><p>질문, 오류, 개선 의견은 <a href="/together">함께하기</a>에 남겨 주세요. 공개하고 싶지 않은 내용은 운영자에게만 보낼 수 있습니다.</p></div>`),
   };
 }

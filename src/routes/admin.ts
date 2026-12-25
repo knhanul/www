@@ -5,6 +5,7 @@ import type { Ctx } from "../app.ts";
 import { can, type Perm } from "../auth/permissions.ts";
 import { BLOCKS, homeConfig, MAX_FEATURED, saveHome, type BlockKey } from "../content/home.ts";
 import { addFile, brokenFiles, filesOf, MAX_POST_FILES, removeFile } from "../content/files.ts";
+import { waiting } from "../content/community.ts";
 import { excludeFile, issueKey, originOf, sweepImages } from "../content/moa.ts";
 import { DEFAULT_STATION, STATIONS } from "../content/weather.ts";
 import { ConflictError, createPost, getPost, PUBLIC, updatePost, type PostInput } from "../content/posts.ts";
@@ -44,7 +45,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get("/admin", write, async (req, reply) => {
     const mine = can(req.session, "review") ? null : req.session!.userId;
-    const [posts, releases, items, noUrl, disk] = await Promise.all([
+    const [posts, releases, items, noUrl, disk, members] = await Promise.all([
       rows(
         pool,
         `SELECT id, title, status, published_at, updated_at FROM posts WHERE (status = 'draft' OR (status = 'published' AND published_at > now())) AND ($1::uuid IS NULL OR author_id = $1)
@@ -60,8 +61,9 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
         : [],
       // 에이전트가 느려도 첫 화면은 오래 기다리지 않는다
       can(req.session, "system") && ctx.disk.enabled ? ctx.disk.status(false, 3000).catch(() => null) : null,
+      can(req.session, "review") ? waiting(pool) : null,
     ]);
-    return ctx.page(req, reply, A.dashboard({ session: req.session!, posts, releases, items, noFile: noUrl, disk }));
+    return ctx.page(req, reply, A.dashboard({ session: req.session!, posts, releases, items, noFile: noUrl, disk, waiting: members }));
   });
 
   // ---------- 글 ----------

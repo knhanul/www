@@ -11,12 +11,12 @@ import { fileSize, kst, kstDate, toKstInput } from "../lib/text.ts";
 import { csrf, type View } from "./layout.ts";
 import { postPath } from "./public.ts";
 
-const attr = (on: unknown, name: string) => raw(on ? ` ${name}` : "");
-const flash = (text: string, kind = "ok") => html`<p class="flash ${kind}" role="${kind === "err" ? "alert" : "status"}">${text}</p>`;
-const errorList = (errors: string[] = []) => errors.length > 0 && html`<div class="flash err" role="alert">${errors.map((e) => html`<p>${e}</p>`)}</div>`;
-const badge = (text: string, tone = "") => html`<span class="badge ${tone}">${text}</span>`;
+export const attr = (on: unknown, name: string) => raw(on ? ` ${name}` : "");
+export const flash = (text: string, kind = "ok") => html`<p class="flash ${kind}" role="${kind === "err" ? "alert" : "status"}">${text}</p>`;
+export const errorList = (errors: string[] = []) => errors.length > 0 && html`<div class="flash err" role="alert">${errors.map((e) => html`<p>${e}</p>`)}</div>`;
+export const badge = (text: string, tone = "") => html`<span class="badge ${tone}">${text}</span>`;
 /** 버튼 하나짜리 POST 폼 */
-const postButton = (s: Session, action: string, label: string, o: { cls?: string; confirm?: string; name?: string; value?: string } = {}) =>
+export const postButton = (s: Session, action: string, label: string, o: { cls?: string; confirm?: string; name?: string; value?: string } = {}) =>
   html`<form method="post" action="${action}"${o.confirm && html` data-confirm="${o.confirm}"`}>${csrf(s)}${o.name && html`<input type="hidden" name="${o.name}" value="${o.value}">`}<button class="btn ${o.cls ?? ""}">${label}</button></form>`;
 
 export function postState(p: Row): Html {
@@ -30,13 +30,16 @@ const releaseState = (r: Row) => badge(...RELEASE_STATE[r.status]!);
 
 // ---------- 할 일 ----------
 const diskRow = (d: DiskStatus | null) => html`<li><a href="/admin/disk">서버 디스크</a>${d ? badge(`${d.disk.percent}% 사용${d.disk.percent >= d.threshold ? ", 정리 필요" : ""}`, d.disk.percent >= d.threshold ? "red" : "green") : badge("조회 안 됨", "gray")}</li>`;
-export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[]; disk: DiskStatus | null }): View {
-  const todo = o.releases.length + o.items.length + o.noFile.length + o.posts.length;
+export function dashboard(o: { session: Session; posts: Row[]; releases: Row[]; items: Row[]; noFile: Row[]; disk: DiskStatus | null; waiting: { contributions: number; comments: number; reports: number } | null }): View {
+  const w = o.waiting;
+  const members = w ? ([["신고", w.reports, "reports", "red"], ["검토할 글", w.contributions, "contributions", "amber"], ["검토할 댓글", w.comments, "comments", "amber"]] as const).filter(([, n]) => n > 0) : [];
+  const todo = members.length + o.releases.length + o.items.length + o.noFile.length + o.posts.length;
   return {
     title: "할 일",
     admin: "/admin",
     body: html`<div class="admin-head"><h1>할 일</h1><a class="btn primary" href="/admin/posts/new">새 글 쓰기</a></div>
       ${!todo && html`<p class="empty">지금 처리할 일이 없습니다.</p>`}
+      ${members.length > 0 && html`<section class="panel"><h2>회원이 보낸 것</h2><ul class="rows">${members.map(([label, n, at, tone]) => html`<li><a href="/admin/community#${at}">${label}</a>${badge(`${n}건`, tone)}</li>`)}</ul></section>`}
       ${o.releases.length > 0 && html`<section class="panel"><h2>공개를 기다리는 버전</h2><ul class="rows">${o.releases.map((r) => html`<li><a href="/admin/releases/${r.id}">${r.name} ${r.version}</a>${badge("검토 중", "amber")}</li>`)}</ul></section>`}
       ${o.posts.length > 0 && html`<section class="panel"><h2>쓰는 중이거나 예약한 글</h2><ul class="rows">${o.posts.map((p) => html`<li><a href="/admin/posts/${p.id}">${p.title}</a>${postState(p)}</li>`)}</ul></section>`}
       ${o.items.length > 0 && html`<section class="panel"><h2>확인이 필요한 서비스와 프로그램</h2><ul class="rows">${o.items.map((i) => html`<li><div><a href="/admin/items/${i.id}">${i.name}</a>${i.admin_note && html`<p class="hint">${i.admin_note}</p>`}</div>${badge("초안")}</li>`)}</ul></section>`}
@@ -68,7 +71,7 @@ const TOOLS = [
   ["link", "링크"],
   ["image", "이미지"],
 ];
-const editor = (name: string, value: string, rows: number, label: string) => html`<div class="editor" data-editor>
+export const editor = (name: string, value: string, rows: number, label: string) => html`<div class="editor" data-editor>
   <div class="toolbar" role="toolbar" aria-label="${label} 서식">${TOOLS.map(([k, l]) => html`<button type="button" data-tool="${k}">${l}</button>`)}<input type="file" accept="image/*" multiple hidden></div>
   <textarea name="${name}" rows="${rows}" aria-label="${label}">${value}</textarea><p class="hint" data-status role="status"></p></div>`;
 const imagePicker = (name: string, id: string | null, label: string) => html`<div class="picker" data-picker><span class="label">${label}</span>
@@ -115,7 +118,7 @@ export function postForm(o: { session: Session; post: Row; categories: Row[]; se
           <label class="field"><span class="label">글쓴이 표시</span><input name="author_name" value="${p.author_name}" maxlength="40"></label>
           <label class="field"><span class="label">주소</span><input name="slug" value="${p.slug}" maxlength="80"><span class="hint">비우면 제목으로 만듭니다. 공개한 뒤 바꾸면 예전 주소가 새 주소로 이어집니다.</span></label>
           <fieldset class="field"><legend class="label">글에 나온 서비스와 프로그램</legend>${o.items.map((i) => html`<label class="check"><input type="checkbox" name="item_ids" value="${i.id}"${attr((p.item_ids ?? []).includes(i.id), "checked")}>${i.name}${i.status !== "published" && html` <span class="hint">비공개</span>`}</label>`)}</fieldset>
-          <label class="check"><input type="checkbox" name="allow_comments" value="1"${attr(p.allow_comments, "checked")}>댓글 허용 <span class="hint">댓글 기능이 열리면 적용됩니다.</span></label>
+          <label class="check"><input type="checkbox" name="allow_comments" value="1"${attr(p.allow_comments, "checked")}>댓글 허용</label>
         </div>
         <div class="form-actions"><button class="btn primary" name="then" value="preview">저장하고 미리보기</button><button class="btn">저장</button>
           ${isPublished && html`<span class="hint">공개 중인 글은 저장하면 바로 바뀝니다.</span>`}</div>
@@ -186,7 +189,7 @@ export function homeForm(o: { session: Session; config: HomeConfig; posts: Row[]
         <section class="panel"><h2>추천 글</h2><p class="hint">첫 번째가 대표 글입니다. 고르지 않으면 최근 글이 자동으로 올라갑니다.</p>
           ${Array.from({ length: MAX_FEATURED }, (_, i) => html`<label class="field"><span class="label">${i ? `보조 글 ${i}` : "대표 글"}</span><select name="featured"><option value="">자동 또는 없음</option>${o.posts.map((p) => html`<option value="${p.id}"${attr(o.config.featured[i] === p.id, "selected")}>${p.title}</option>`)}</select></label>`)}</section>
         <section class="panel"><h2>화면 순서</h2><p class="hint">보여 줄 내용이 없는 칸은 켜 두어도 나타나지 않습니다.</p>
-          <ul class="rows" data-sortable>${o.config.blocks.map((b) => html`<li><label class="check"><input type="hidden" name="block" value="${b.key}"><input type="checkbox" name="on" value="${b.key}"${attr(b.on, "checked")}>${BLOCKS[b.key]}${b.key === "community" && html` <span class="hint">회원 글 기능이 열리면 나타납니다.</span>`}</label>${mover}</li>`)}</ul></section>
+          <ul class="rows" data-sortable>${o.config.blocks.map((b) => html`<li><label class="check"><input type="hidden" name="block" value="${b.key}"><input type="checkbox" name="on" value="${b.key}"${attr(b.on, "checked")}>${BLOCKS[b.key]}${b.key === "community" && html` <span class="hint">승인한 ‘써 본 이야기’</span>`}</label>${mover}</li>`)}</ul></section>
         <section class="panel"><h2>날씨 요약</h2><label class="field"><span class="label">지점</span><select name="station">${Object.entries(STATIONS).map(([id, name]) => html`<option value="${id}"${attr(o.config.station === id, "selected")}>${name}</option>`)}</select><span class="hint">날씨를 불러오지 못하거나 관측이 두 시간 넘게 늦으면 바로가기만 보여 줍니다.</span></label></section>
         <div class="form-actions"><button class="btn primary">저장</button></div></form>`,
   };
@@ -253,6 +256,7 @@ export function itemForm(o: { session: Session; kind: Kind; item: Row; shots: Ro
             : input("os", "운영체제", i.os, { hint: "예: Windows 10/11 (x64)", max: 100 })
         }
         ${editor("description", i.description ?? "", 8, "소개")}
+        ${service && html`${area("highlights", "대표 콘텐츠", i.highlights, 5)}<p class="hint">홈과 이야기 목록에 나옵니다. 한 줄에 하나씩 ‘제목 | 설명 | 주소’로 적고, 주소를 비우면 서비스 주소가 열립니다.${i.seed_key === "service:weather" && " 날씨 이야기는 여기에 적지 않아도 날씨 서비스에서 자동으로 받아 옵니다."}</p>`}
         ${!service && html`${area("install_guide", "설치 방법", i.install_guide)}${area("terms", "사용 조건", i.terms)}`}
         <div class="two">${input("access_note", "이용 안내", i.access_note, { hint: "예: 로그인이 필요합니다" })}${input("contact_url", "문의 주소", i.contact_url, { type: "url", max: 500 })}</div>
         ${imagePicker("icon_id", i.icon_id, "아이콘")}${i.icon_path && !i.icon_id && html`<p class="hint">지금은 공식 로고를 쓰고 있습니다. 이미지를 고르면 바뀝니다.</p>`}
@@ -312,6 +316,8 @@ const ACTIONS: Record<string, string> = {
   "moa.key": "모아 연결 키 발급", "moa.disconnect": "모아 연결 끊기", "moa.receive": "모아에서 초안 받음", "moa.cancel": "모아 전송 취소", "moa.exclude": "받지 못한 파일 제외",
   "item.create": "서비스·프로그램 추가", "item.update": "서비스·프로그램 수정", "item.publish": "서비스·프로그램 공개", "item.hide": "서비스·프로그램 공개 중지", "item.delete": "서비스·프로그램 삭제", "item.order": "순서 변경",
   "release.create": "버전 추가", "release.import": "저장소에서 버전 가져옴", "release.update": "버전 수정", "release.delete": "버전 삭제", "release.file_add": "파일 추가", "release.file_delete": "파일 삭제", "release.verify_failed": "파일 검증 실패",
+  "community.publish": "회원 글 승인", "community.close": "회원 글에 답변", "community.return": "회원 글 돌려보냄", "community.hide": "회원 글 내림", "community.delete": "회원 글 삭제",
+  "comment.public": "댓글 승인", "comment.hidden": "댓글 숨김", "report.dismiss": "신고 확인, 그대로 둠", "report.hide": "신고받은 글·댓글 내림",
   "disk.run": "디스크 정리 실행",
   "release.review": "버전 검토 요청", "release.back": "버전 초안으로 되돌림", "release.publish": "버전 공개", "release.current": "기본 버전 변경", "release.withdraw": "버전 배포 중지",
 };

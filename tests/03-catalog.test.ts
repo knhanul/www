@@ -18,21 +18,21 @@ const idOf = async (slug: string) => (await t.pool.query(`SELECT id FROM items W
 const lastPath = (r: Response) => /([0-9a-f-]{36})/.exec(r.headers.get("location") ?? "")?.[1] ?? "";
 
 describe("서비스 카탈로그", () => {
-  it("처음 자료: 서비스 5개, 다운로드 3개. 확인하지 못한 주소는 초안이다", async () => {
+  it("처음 자료: 서비스 5개, 다운로드 3개. 주소를 확인한 서비스만 공개한다", async () => {
     const { rows } = await t.pool.query(`SELECT kind, name, status FROM items ORDER BY kind DESC, sort`);
     assert.deepEqual(rows.map((r) => `${r.kind} ${r.name} ${r.status}`), [
       "service 이야기가 있는 날씨 published",
       "service 이야기가 있는 스톡 published",
-      "service 길담 스튜디오 draft",
-      "service 누니 Pops draft",
+      "service 길담 스튜디오 published",
+      "service 누니 Pops published",
       "service 누니 모아 published",
       "download 누니 스튜디오 published",
       "download PDF 비교 published",
       "download nunu player published",
     ]);
     const list = await guest.text("/services");
-    assert.doesNotMatch(list, /누니 Pops|길담/);
-    await guest.text("/services/pops", 404);
+    assert.match(list, /길담 스튜디오[\s\S]*누니 Pops/);
+    assert.match(await guest.text("/services/pops"), /누니 ID 로그인이 필요합니다/);
   });
 
   it("운영자가 6번째 서비스를 코드 수정 없이 등록·미리보기·공개·정렬·중지한다", async () => {
@@ -62,8 +62,9 @@ describe("서비스 카탈로그", () => {
     for (const public_url of ["http://a.example", "javascript:alert(1)", "https://user:pw@a.example"]) {
       assert.equal((await ops.post("/admin/services/new", { name: "x", public_url })).status, 422, public_url);
     }
-    assert.equal((await ops.post(`/admin/items/${await idOf("gildam-studio")}/status`, { to: "published" })).status, 409);
-    await guest.text("/services/gildam-studio", 404);
+    const id = lastPath(await ops.post("/admin/services/new", { name: "주소 없음", slug: "no-address" }));
+    assert.equal((await ops.post(`/admin/items/${id}/status`, { to: "published" })).status, 409);
+    await guest.text("/services/no-address", 404);
   });
 
   it("앱 설치 안내는 지원을 확인한 서비스에만 나온다", async () => {

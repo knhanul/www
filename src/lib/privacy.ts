@@ -32,6 +32,12 @@ const LABEL: Record<LinkRisk, string> = {
   signed: "비밀값이 들어 있거나 곧 만료될 수 있는 주소",
 };
 
+/** 회원 글에 적힌 연락처. 본인이나 남의 개인정보일 수 있어 검토자에게 알린다 */
+export function contactRisks(text: string): string[] {
+  const found = (label: string, re: RegExp) => [...new Set([...text.matchAll(re)].map((m) => `${label}: ${m[0]}`))];
+  return [...found("전화번호로 보이는 글", /(?<!\d)0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/g), ...found("이메일 주소로 보이는 글", /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g), ...found("주민등록번호로 보이는 글", /(?<!\d)\d{6}-[1-8]\d{6}(?!\d)/g)];
+}
+
 /** 공개 전에 확인할 것. 없으면 빈 배열 */
 export function publicRisks(post: { title: string; summary: string; body: string; tags: string[] }): string[] {
   const out: string[] = [];

@@ -3,7 +3,8 @@ import crypto from "node:crypto";
 import type { Readable } from "node:stream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Ctx } from "../app.ts";
-import { itemPath, KIND, releasesOf, shotsOf, type Kind } from "../content/catalog.ts";
+import { highlightsOf, itemPath, KIND, MAX_HIGHLIGHTS, parseHighlights, releasesOf, shotsOf, type Kind } from "../content/catalog.ts";
+import { homeConfig } from "../content/home.ts";
 import { postsOfItem } from "../content/posts.ts";
 import { audit, isUniqueViolation, one, rows, tx, type Queryable, type Row } from "../db.ts";
 import { foreignImages, mediaIds } from "../lib/markdown.ts";
@@ -42,6 +43,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
       admin_note: str(f, "admin_note", 1000),
       ...(kind === "service"
         ? {
+            highlights: str(f, "highlights", 4000),
             public_url: link(f, "public_url", "서비스 주소", errors),
             install_url: link(f, "install_url", "설치 진입 주소", errors),
             mobile_support: pick(f, "mobile_support", TRI),
@@ -49,6 +51,9 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
           }
         : { os: str(f, "os", 100), install_guide: str(f, "install_guide", 10_000), terms: str(f, "terms", 10_000) }),
     };
+    const { list: highlights, bad } = parseHighlights(v.highlights ?? "", "");
+    if (bad.length) errors.push(`대표 콘텐츠는 제목으로 시작하고, 주소는 https:// 로 적어 주세요: ${bad[0]!.slice(0, 60)}`);
+    if (highlights.length > MAX_HIGHLIGHTS) errors.push(`대표 콘텐츠는 ${MAX_HIGHLIGHTS}개까지 적을 수 있습니다.`);
     // 캡처 화면은 id 와 설명이 같은 순서로 온다
     const alts = Array.isArray(f.shot_alt) ? f.shot_alt : [f.shot_alt];
     const shots = list(f, "shot_id").map((sid, i) => ({ id: sid, alt: String(alts[i] ?? "").trim().slice(0, 200) })).filter((s) => isUuid(s.id));
@@ -143,7 +148,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
     const item = await itemById(req.params.id);
     if (!item) return ctx.notFound(req, reply);
     const [shots, posts, releases] = await Promise.all([shotsOf(pool, item.id), postsOfItem(pool, item.id), releasesOf(pool, item.id, true)]);
-    return ctx.page(req, reply, { ...itemPage({ item, shots, posts, releases, preview: A.itemPreviewBar(req.session!, item) }), admin: adminPath(item.kind) });
+    return ctx.page(req, reply, { ...itemPage({ item, shots, posts, releases, highlights: await highlightsOf(item, ctx.weather, (await homeConfig(pool)).station), preview: A.itemPreviewBar(req.session!, item) }), admin: adminPath(item.kind) });
   });
 
   app.post<{ Params: { id: string } }>("/admin/items/:id/status", release, async (req, reply) => {

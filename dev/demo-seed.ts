@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import type pg from "pg";
+import { addComment, addReport, createContribution, review, setComment, type ContributionKind } from "../src/content/community.ts";
 import { createPost } from "../src/content/posts.ts";
 import { one } from "../src/db.ts";
 import type { Storage } from "../src/lib/storage.ts";
@@ -125,5 +126,33 @@ export async function demoSeed(pool: pg.Pool, storage: Storage) {
   const file = await storage.saveRelease(fileId, "demo-only.zip", Readable.from([Buffer.from("PK\x03\x04demo", "latin1")]), 1024);
   await pool.query(`INSERT INTO release_files (id, release_id, filename, size, sha256, verified_at) VALUES ($1, $2, 'demo-only.zip', $3, $4, now())`, [fileId, release!.id, file.size, file.sha256]);
   await pool.query(`UPDATE items SET current_release_id = $2 WHERE id = $1`, [pdf, release!.id]);
+  await demoCommunity(pool);
   await pool.query(`INSERT INTO seeds (key) VALUES ('demo')`);
+}
+
+/** 회원 글: 공개, 답변, 수정 요청, 검토 대기, 운영자만 보기와 댓글·신고 */
+async function demoCommunity(pool: pg.Pool) {
+  const member = async (n: number, name: string) =>
+    (await one(pool, `INSERT INTO users (nuni_sub, nickname) VALUES ($1, $2) ON CONFLICT (nuni_sub) DO UPDATE SET nickname = $2 RETURNING id`, [`00000000-0000-7000-8000-00000000000${n}`, name]))!.id as string;
+  const [a, b] = [await member(5, "회원"), await member(6, "산책하는사람")];
+  const item = async (slug: string) => (await one(pool, `SELECT id FROM items WHERE slug = $1`, [slug]))!.id as string;
+  const add = async (user: string, kind: ContributionKind, slug: string, title: string, body: string, isPrivate = false) =>
+    (await createContribution(pool, user, { kind, itemId: await item(slug), title, body: NOTE + body, isPrivate }))!;
+
+  const cafe = await add(b, "story", "nunu-player", "작은 카페에서 한 달 동안 써 봤습니다", "아침마다 음악을 켜는 일을 자주 잊어서 시간 예약을 걸어 두었습니다. 한 달 동안 손댄 일이 두 번뿐입니다.\n\n- 평일과 주말 시간을 따로 정할 수 있어 편했습니다.\n- 곡마다 음량이 달라 신경 쓰였는데 고르게 들립니다.");
+  const scan = await add(a, "question", "pdf-compare", "스캔한 계약서도 비교할 수 있나요?", "종이로 받은 계약서를 스캔해 두었습니다. 이런 PDF도 비교할 수 있는지 궁금합니다.");
+  await review(pool, cafe, 1, "publish", { answer: "", note: "" });
+  await review(pool, scan, 1, "publish", { answer: "그림으로 된 PDF에서는 글자를 뽑을 수 없어 비교하지 못합니다. 글자를 마우스로 긁어 선택할 수 있는 문서인지 먼저 확인해 주세요.", note: "" });
+  await review(pool, await add(a, "idea", "weather", "지난주와 비교해 보고 싶어요", "좋아요"), 1, "return", { answer: "", note: "어떤 화면에서 무엇을 비교하고 싶은지 조금 더 적어 주세요." });
+  await add(a, "bug", "nunu-player", "예약 시간이 지나도 재생되지 않습니다", "평일 09:00으로 예약했는데 오늘은 켜지지 않았습니다. Windows 11을 쓰고, 어젯밤에 절전 모드로 들어갔습니다. 연락은 010-0000-0000 으로 주세요.");
+  await add(b, "bug", "weather", "로그인하면 다른 화면으로 갑니다", "자세한 내용은 운영자만 봐 주세요.", true);
+
+  const post = (await one(pool, `SELECT id FROM posts WHERE slug = 'play-music-all-day'`))!.id as string;
+  const admin = (await one(pool, `SELECT id FROM users WHERE platform_admin LIMIT 1`))!.id as string;
+  await setComment(pool, (await addComment(pool, b, false, "post", post, "안내방송 뒤에 듣던 자리로 돌아오는 점이 좋네요.\n크로스페이드는 5초로 쓰고 있습니다."))!, "public");
+  await addComment(pool, admin, true, "post", post, "써 보신 이야기를 남겨 주셔서 고맙습니다.");
+  await addComment(pool, a, false, "post", post, "주말 시간도 따로 정할 수 있나요?");
+  const ad = (await addComment(pool, a, false, "contribution", cafe, "매장 음악은 여기서 싸게 하세요 https://ad.example"))!;
+  await setComment(pool, ad, "public");
+  await addReport(pool, b, "comment", ad, "spam", "글과 상관없는 광고입니다.");
 }

@@ -15,9 +15,10 @@ for (const rule of ["heading_open", "heading_close"]) {
     return self.renderToken(tokens, i, opts);
   };
 }
-md.renderer.rules.link_open = (tokens, i, opts, _env, self) => {
+md.renderer.rules.link_open = (tokens, i, opts, env, self) => {
   const t = tokens[i]!;
-  if (/^https?:/i.test(String(t.attrGet("href")))) t.attrSet("rel", "noopener noreferrer");
+  // 회원 글의 링크는 검색 엔진에 추천하지 않는다
+  if (/^https?:/i.test(String(t.attrGet("href")))) t.attrSet("rel", `${(env as { member?: boolean }).member ? "ugc nofollow " : ""}noopener noreferrer`);
   return self.renderToken(tokens, i, opts);
 };
 md.renderer.rules.image = (tokens, i) => {
@@ -30,7 +31,7 @@ md.renderer.rules.image = (tokens, i) => {
 md.renderer.rules.table_open = () => `<div class="table-scroll"><table>`;
 md.renderer.rules.table_close = () => `</table></div>`;
 
-export const renderMarkdown = (s: string): Html => raw(md.render(s));
+export const renderMarkdown = (s: string, o: { member?: boolean } = {}): Html => raw(md.render(s, o));
 
 function images(s: string): { src: string; alt: string }[] {
   const out: { src: string; alt: string }[] = [];
