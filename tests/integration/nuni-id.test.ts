@@ -22,7 +22,7 @@ it("실제 누니 ID 서버로 로그인하고, 역할에 맞게 열리고, 로�
   const owner = h.ownerPool();
   await h.resetDb(owner);
   const kakao = await h.startFakeKakao();
-  const nuniId = await h.startApp(kakao, { NICKNAME_STEP: "1" });
+  const nuniId = await h.startApp(kakao, { NICKNAME_STEP: "1", ADMIN_API_CLIENTS: "nuni-www-web" });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nuni-www-int-"));
   const secretFile = path.join(tmp, "client.env");
   const cli = (...args: string[]) =>
@@ -127,4 +127,32 @@ it("실제 누니 ID 서버로 로그인하고, 역할에 맞게 열리고, 로�
   const admin = visitor();
   assert.equal((await admin.login("5107991059", "/admin/users")).status, 200);
   assert.equal((await owner.query(`SELECT count(*)::int n FROM nuni_id.refresh_tokens WHERE revoked_at IS NULL`)).rows[0].n, 0, "쓰지 않는 갱신 토큰은 폐기");
+
+  // 관리 화면에서 회원을 찾아 역할을 바꾸고 정지한다
+  const page = async (url: string, form?: Record<string, string>) => {
+    const res = await admin.www(url, form);
+    return { status: res.status, to: res.headers.get("location"), html: await res.text() };
+  };
+  const found = await page(`/admin/users?q=${encodeURIComponent("연동확인0001")}`);
+  assert.match(found.html, /누니 ID 회원 1명/);
+  const at = /href="(\/admin\/users\/[0-9a-f-]{36})"/.exec(found.html)![1]!;
+  const detail = await page(at);
+  assert.match(detail.html, /카카오/);
+  assert.doesNotMatch(detail.html, /2000000001/, "카카오 회원번호는 보이지 않는다");
+  assert.match((await page("/admin/users/stats")).html, /누니 홈페이지/);
+  const _csrf = /name="_csrf" value="([^"]+)"/.exec(detail.html)![1]!;
+
+  assert.equal((await page(`${at}/role`, { _csrf, brand_id: "nuni", role: "brand_admin", status: "active", reason: "연동 확인" })).status, 303);
+  assert.equal((await member.login("2000000001", "/admin/downloads")).status, 200, "바뀐 역할로 다시 로그인");
+  assert.equal((await page(`${at}/suspend`, { _csrf, reason: "연동 확인" })).status, 303);
+  assert.match((await page(at)).html, /정지 풀기/);
+  assert.equal((await member.www("/admin/downloads")).status, 303, "포탈에서 바로 로그아웃");
+  assert.equal((await member.login("2000000001", "/about")).status, 403, "정지된 회원은 로그인할 수 없다");
+  assert.equal((await page(`${at}/unsuspend`, { _csrf, reason: "연동 확인" })).status, 303);
+  assert.equal((await member.login("2000000001", "/admin/downloads")).status, 200);
+  assert.equal((await owner.query(`SELECT count(*)::int n FROM nuni_id.audit_logs WHERE action LIKE 'admin.%' AND actor_client_id = 'nuni-www-web'`)).rows[0].n, 3);
+
+  // 누니 ID 에서 관리자가 로그아웃하면 회원 관리도 바로 막힌다
+  await admin.id.post("/logout", {});
+  assert.equal((await page(at)).status, 409);
 });

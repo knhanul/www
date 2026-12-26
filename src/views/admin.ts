@@ -233,7 +233,7 @@ export function itemList(o: { session: Session; kind: Kind; items: Row[] }): Vie
 
 const tri = (name: string, label: string, value: string, hint = "") => html`<label class="field"><span class="label">${label}</span><select name="${name}">${[["unknown", "확인 전"], ["yes", "지원"], ["no", "지원 안 함"]].map(([k, l]) => html`<option value="${k}"${attr((value ?? "unknown") === k, "selected")}>${l}</option>`)}</select>${hint && html`<span class="hint">${hint}</span>`}</label>`;
 const area = (name: string, label: string, value: string, rows = 4) => html`<label class="field"><span class="label">${label}</span><textarea name="${name}" rows="${rows}">${value}</textarea></label>`;
-const input = (name: string, label: string, value: string, o: { hint?: string; type?: string; required?: boolean; max?: number } = {}) =>
+export const input = (name: string, label: string, value: string, o: { hint?: string; type?: string; required?: boolean; max?: number } = {}) =>
   html`<label class="field"><span class="label">${label}</span><input name="${name}" type="${o.type ?? "text"}" value="${value}" maxlength="${o.max ?? 200}"${attr(o.required, "required")}>${o.hint && html`<span class="hint">${o.hint}</span>`}</label>`;
 const shotRow = (s: { id: string; alt: string }) => html`<li><img src="${s.id ? `/media/${s.id}` : ""}" alt=""><input type="hidden" name="shot_id" value="${s.id}"><input name="shot_alt" value="${s.alt}" placeholder="무엇이 보이는 화면인지" aria-label="화면 설명" maxlength="200"${attr(s.id, "required")}><button type="button" class="btn sm" data-remove>빼기</button></li>`;
 
@@ -315,6 +315,7 @@ export function releasePage(o: { session: Session; release: Row; files: Row[]; e
 
 // ---------- 사용자 ----------
 const ACTIONS: Record<string, string> = {
+  "member.suspend": "회원 정지", "member.unsuspend": "회원 정지 해제", "member.role": "회원 역할 변경", "member.logout": "회원 로그아웃시킴",
   "login.staff": "운영자 로그인", "home.save": "홈 화면 저장", "category.save": "분류 저장", "categories.delete": "분류 삭제", "series.save": "시리즈 저장", "series.delete": "시리즈 삭제",
   "post.create": "글 작성", "post.update": "글 수정", "post.publish": "글 공개", "post.schedule": "글 예약", "post.unpublish": "글 공개 취소", "post.delete": "글 삭제",
   "post.file_add": "첨부파일 추가", "post.file_delete": "첨부파일 삭제",
@@ -327,13 +328,5 @@ const ACTIONS: Record<string, string> = {
   "release.review": "버전 검토 요청", "release.back": "버전 초안으로 되돌림", "release.publish": "버전 공개", "release.current": "기본 버전 변경", "release.withdraw": "버전 배포 중지",
 };
 
-export function usersPage(o: { users: Row[]; logs: Row[]; issuer: string }): View {
-  return {
-    title: "사용자",
-    admin: "/admin/users",
-    body: html`<div class="admin-head"><h1>사용자</h1><a class="btn primary" href="${o.issuer}/admin/users">누니 ID에서 회원 관리</a></div>
-      <p class="hint">회원 정지, 역할 변경, 탈퇴는 누니 ID에서 합니다. 바뀐 역할은 다시 로그인할 때 적용되고, 운영자 로그인은 8시간마다 끝납니다.</p>
-      <section class="panel"><h2>포탈에 로그인한 사람</h2><ul class="rows">${o.users.map((u) => html`<li><span>${u.nickname || "닉네임 없음"} <span class="hint">${kst(u.last_login_at)}</span></span>${badge(u.platform_admin ? "전체 관리자" : ({ brand_admin: "브랜드 관리자", staff: "작성자" }[u.brand_role as string] ?? "회원"), u.platform_admin || u.brand_role !== "customer" ? "blue" : "")}</li>`)}</ul></section>
-      <section class="panel"><h2>최근 작업 기록</h2><ul class="rows">${o.logs.map((l) => html`<li><span>${ACTIONS[l.action] ?? l.action} <span class="hint">${l.detail.title ?? l.detail.name ?? ""} ${l.detail.version ?? ""}</span></span><span class="hint">${l.nickname ?? ""} ${kst(l.at)}</span></li>`)}</ul></section>`,
-  };
-}
+/** 포탈에서 한 작업의 최근 기록 */
+export const logPanel = (logs: Row[]) => html`<section class="panel"><h2>포탈의 최근 작업 기록</h2><ul class="rows">${logs.map((l) => html`<li><span>${ACTIONS[l.action] ?? l.action} <span class="hint">${l.detail.title ?? l.detail.name ?? ""} ${l.detail.version ?? ""}</span></span><span class="hint">${l.nickname ?? ""} ${kst(l.at)}</span></li>`)}</ul></section>`;

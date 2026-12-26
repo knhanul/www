@@ -18,6 +18,7 @@ import { sweepImages } from "./content/moa.ts";
 import { createWeather, type WeatherSource } from "./content/weather.ts";
 import { createPool } from "./db.ts";
 import { createDiskAgent, type DiskAgent } from "./ops/disk.ts";
+import { createMembers, type Members } from "./ops/members.ts";
 import { createArchive, type Archive } from "./lib/archive.ts";
 import { createStorage, type Storage } from "./lib/storage.ts";
 import { adminRoutes } from "./routes/admin.ts";
@@ -26,6 +27,7 @@ import { adminItemRoutes } from "./routes/admin-items.ts";
 import { communityRoutes } from "./routes/community.ts";
 import { diskRoutes } from "./routes/disk.ts";
 import { mediaRoutes } from "./routes/media.ts";
+import { memberRoutes } from "./routes/members.ts";
 import { moaRoutes } from "./routes/moa.ts";
 import { publicRoutes } from "./routes/public.ts";
 import { toolRoutes } from "./routes/tools.ts";
@@ -44,6 +46,7 @@ export interface Ctx {
   storage: Storage;
   archive: Archive;
   weather: WeatherSource;
+  members: Members;
   disk: DiskAgent;
   /** 정적 파일 주소에 내용 해시를 붙인다 */
   asset(p: string): string;
@@ -82,6 +85,7 @@ export async function createApp(cfg: Config) {
     pool,
     storage: createStorage(cfg.dataDir),
     archive: createArchive(cfg.releaseArchiveDir, (m) => app.log.warn(m)),
+    members: createMembers(cfg.oidc),
     weather: createWeather(cfg.weatherUrl, (m) => app.log.warn(m)),
     disk: createDiskAgent(cfg.diskSocket),
     asset,
@@ -177,6 +181,7 @@ export async function createApp(cfg: Config) {
   mediaRoutes(app, ctx);
   adminRoutes(app, ctx);
   adminItemRoutes(app, ctx);
+  memberRoutes(app, ctx);
   communityRoutes(app, ctx);
   adminCommunityRoutes(app, ctx);
   moaRoutes(app, ctx);
