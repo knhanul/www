@@ -61,7 +61,8 @@ function start(form) {
   let busy = false;
   const extOf = (name) => /\.[^.]+$/.exec(name)?.[0].toLowerCase() ?? "";
   const options = () => Object.fromEntries(new FormData(form));
-  const done = () => rows.filter((r) => r.out);
+  const done = () => rows.flatMap((r) => r.outs);
+  const ready = () => rows.some((r) => !r.outs.length && !r.bad);
 
   const convert = run
     ? async (file, o) => {
@@ -77,33 +78,36 @@ function start(form) {
           throw new Error((await res.json().catch(() => null))?.error ?? "파일을 처리하지 못했습니다.");
         }
       }
-    : async (file, o) => (await import(module)).convert(file, o);
+    : async (file, o, report) => (await import(module)).convert(file, o, report);
 
   function show() {
     listing.replaceChildren(...rows.map((r) => r.el));
     listing.hidden = after.hidden = !rows.length;
     zipButton.hidden = done().length < 2;
-    go.disabled = busy || !rows.some((r) => !r.out && !r.bad);
+    go.disabled = busy || !ready();
     input.disabled = zipButton.disabled = clearButton.disabled = busy;
   }
   function reset(r) {
-    if (r.url) URL.revokeObjectURL(r.url);
-    r.url = r.out = null;
+    for (const out of r.outs) URL.revokeObjectURL(out.url);
+    r.outs = [];
     r.note.className = r.bad ? "warn" : "";
     r.note.textContent = r.bad || size(r.file.size);
     r.thumb.replaceChildren();
     r.get.hidden = true;
+    r.many.replaceChildren();
+    r.many.hidden = true;
   }
   function add(files) {
     if (busy || !files.length) return;
     status.textContent = "";
     for (const file of files) {
-      const r = { file, bad: !kinds.includes(extOf(file.name)) ? `${kinds.join(", ")} 파일만 쓸 수 있습니다.` : !file.size ? "빈 파일입니다." : max && file.size > Number(max) ? `파일이 너무 큽니다. ${size(Number(max))}까지 쓸 수 있습니다.` : "" };
+      const r = { file, outs: [], bad: !kinds.includes(extOf(file.name)) ? `${kinds.join(", ")} 파일만 쓸 수 있습니다.` : !file.size ? "빈 파일입니다." : max && file.size > Number(max) ? `파일이 너무 큽니다. ${size(Number(max))}까지 쓸 수 있습니다.` : "" };
       r.note = make("p");
       r.name = make("b", { textContent: file.name });
       r.thumb = make("span", { className: "tool-thumb" });
       r.get = make("button", { type: "button", className: "btn", textContent: "받기" });
-      r.get.onclick = () => save(r.url, r.out.name);
+      r.get.onclick = () => save(r.outs[0].url, r.outs[0].name);
+      r.many = make("ul", { className: "tool-many" });
       const remove = make("button", { type: "button", className: "tool-remove", textContent: "×" });
       remove.setAttribute("aria-label", `${file.name} 빼기`);
       remove.onclick = () => {
@@ -112,26 +116,68 @@ function start(form) {
         rows = rows.filter((x) => x !== r);
         show();
       };
-      r.el = make("li", {}, r.thumb, make("div", {}, r.name, r.note), r.get, remove);
+      r.el = make("li", {}, r.thumb, make("div", {}, r.name, r.note), r.get, remove, r.many);
       reset(r);
       rows.push(r);
     }
     show();
   }
   /** 이름이 같은 결과가 있으면 (2), (3) 을 붙인다 */
-  function nameFor(r, ext) {
-    const base = r.file.name.replace(/\.[^.]+$/, "");
-    const used = new Set(done().map((x) => x.out.name.toLowerCase()));
+  function nameFor(base, ext) {
+    const used = new Set(done().map((x) => x.name.toLowerCase()));
     let name = `${base}.${ext}`;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} (${n}).${ext}`;
     return name;
+  }
+
+  function keep(r, base, { blob, ext, info, warn }) {
+    const out = { blob, name: nameFor(base, ext), url: URL.createObjectURL(blob) };
+    out.text = [`${out.name} · ${info ? `${info} · ` : ""}${size(blob.size)}`, warn].filter(Boolean).join(" · ");
+    r.outs.push(out);
+    return out;
+  }
+  /** 파일 하나에서 여러 결과가 나오는 도구는 결과를 크게 늘어놓아 하나씩 확인하고 뺄 수 있게 한다 */
+  function showMany(r, list, warn) {
+    const base = r.file.name.replace(/\.[^.]+$/, "");
+    for (const [i, o] of list.entries()) {
+      const out = keep(r, list.length > 1 ? `${base}-${i + 1}` : base, o);
+      const get = make("button", { type: "button", className: "btn", textContent: "받기" });
+      get.setAttribute("aria-label", `${out.name} 받기`);
+      get.onclick = () => save(out.url, out.name);
+      const remove = make("button", { type: "button", className: "tool-remove", textContent: "×" });
+      remove.setAttribute("aria-label", `${out.name} 빼기`);
+      const view = make("a", { href: out.url, target: "_blank" }, make("img", { src: out.url, alt: "" }));
+      view.setAttribute("aria-label", `${out.name} 크게 보기`);
+      const el = make("li", {}, view, make("p", { className: o.warn ? "warn" : "", textContent: out.text }), make("div", {}, get, remove));
+      remove.onclick = () => {
+        if (busy) return;
+        // 마지막 결과를 빼면 파일도 목록에서 뺀다. 남겨 두면 다시 변환할 파일로 보인다
+        if (r.outs.length === 1) {
+          reset(r);
+          rows = rows.filter((x) => x !== r);
+        } else {
+          URL.revokeObjectURL(out.url);
+          r.outs = r.outs.filter((x) => x !== out);
+          el.remove();
+          count(r, warn);
+        }
+        show();
+      };
+      r.many.append(el);
+    }
+    r.many.hidden = false;
+    count(r, warn);
+  }
+  function count(r, warn) {
+    r.note.className = warn ? "warn" : "";
+    r.note.textContent = [`결과 ${r.outs.length}개`, warn].filter(Boolean).join(" · ");
   }
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (busy) return;
     const o = options();
-    const todo = rows.filter((r) => !r.out && !r.bad);
+    const todo = rows.filter((r) => !r.outs.length && !r.bad);
     busy = true;
     show();
     // 변환하는 동안 옵션이 바뀌어 결과가 섞이지 않게 한다
@@ -139,16 +185,20 @@ function start(form) {
     for (const f of fields) f.disabled = true;
     let failed = 0;
     for (const [i, r] of todo.entries()) {
-      status.textContent = `${todo.length}개 중 ${i + 1}번째를 바꾸는 중…`;
+      const report = (detail) => (status.textContent = `${todo.length}개 중 ${i + 1}번째를 바꾸는 중${detail ? ` (${detail})` : ""}…`);
+      report();
       try {
-        const { blob, ext, info, warn } = await convert(r.file, o);
-        r.out = { blob, name: nameFor(r, ext) };
-        r.url = URL.createObjectURL(blob);
-        r.note.className = warn ? "warn" : "";
-        r.note.textContent = [`${r.out.name} · ${info ? `${info} · ` : ""}${size(blob.size)}`, warn].filter(Boolean).join(" · ");
-        if (blob.type.startsWith("image/")) r.thumb.replaceChildren(make("img", { src: r.url, alt: "" }));
+        const result = await convert(r.file, o, report);
+        if (result.outs) {
+          showMany(r, result.outs, result.warn);
+          continue;
+        }
+        const out = keep(r, r.file.name.replace(/\.[^.]+$/, ""), result);
+        r.note.className = result.warn ? "warn" : "";
+        r.note.textContent = out.text;
+        if (out.blob.type.startsWith("image/")) r.thumb.replaceChildren(make("img", { src: out.url, alt: "" }));
         r.get.hidden = false;
-        r.get.setAttribute("aria-label", `${r.out.name} 받기`);
+        r.get.setAttribute("aria-label", `${out.name} 받기`);
       } catch (err) {
         failed++;
         r.note.className = "warn";
@@ -157,7 +207,9 @@ function start(form) {
     }
     for (const f of fields) f.disabled = false;
     busy = false;
-    status.textContent = failed ? `${todo.length - failed}개를 바꿨고 ${failed}개는 바꾸지 못했습니다. 이유를 확인해 주세요.` : `${todo.length}개를 바꿨습니다.`;
+    const made = done().length;
+    const extra = made > rows.filter((r) => r.outs.length).length ? ` 결과는 모두 ${made}개입니다.` : "";
+    status.textContent = failed ? `${todo.length - failed}개를 바꿨고 ${failed}개는 바꾸지 못했습니다. 이유를 확인해 주세요.${extra}` : `${todo.length}개를 바꿨습니다.${extra}`;
     show();
     // 휴대폰에서는 결과가 버튼보다 위에 있어 화면 밖일 수 있다
     const { top, bottom } = status.getBoundingClientRect();
@@ -190,7 +242,7 @@ function start(form) {
   };
   zipButton.onclick = async () => {
     zipButton.disabled = true;
-    const url = URL.createObjectURL(await zip(done().map((r) => r.out)));
+    const url = URL.createObjectURL(await zip(done()));
     save(url, "변환 결과.zip");
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     zipButton.disabled = false;

@@ -56,6 +56,9 @@ export interface Ctx {
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC_DIR = path.join(ROOT, "public");
+// 도구끼리 import 하는 파일에는 버전 표시가 붙지 않으므로 바뀌었는지 매번 확인하게 한다
+const TOOLS_DIR = path.join(PUBLIC_DIR, "tools");
+const PDFJS_DIR = path.join(ROOT, "node_modules/pdfjs-dist");
 const FONT_DIR = path.join(ROOT, "node_modules/pretendard/dist/web/variable");
 
 export async function createApp(cfg: Config) {
@@ -123,7 +126,9 @@ export async function createApp(cfg: Config) {
   await app.register(cookie);
   await app.register(formbody, { bodyLimit: 1024 * 1024 });
   await app.register(rateLimit, { global: false });
-  await app.register(fastifyStatic, { root: PUBLIC_DIR, prefix: "/assets/", maxAge: "30d", index: false });
+  await app.register(fastifyStatic, { root: PUBLIC_DIR, prefix: "/assets/", maxAge: "30d", index: false, setHeaders: (res, p) => void (path.dirname(p) === TOOLS_DIR && res.header("cache-control", "no-cache")) });
+  // PDF 를 읽는 도구만 불러온다. 두 파일의 버전이 어긋나지 않게 늘 새로 확인한다
+  await app.register(fastifyStatic, { root: PDFJS_DIR, prefix: "/assets/pdfjs/", maxAge: 0, index: false, decorateReply: false, allowedPath: (p) => /^\/(legacy\/build\/[\w.]+\.min\.mjs|wasm\/[\w.-]+)$/.test(p) });
   await app.register(fastifyStatic, { root: FONT_DIR, prefix: "/assets/fonts/", maxAge: "30d", index: false, decorateReply: false });
 
   app.decorateRequest("session", null);

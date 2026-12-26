@@ -1,10 +1,11 @@
 // 도구 목록. 한 줄을 더하거나 빼면 도구 화면과 관리 화면에 함께 반영된다.
 import type { Queryable } from "../db.ts";
 import { one } from "../db.ts";
+import { photoCrop } from "./photo-crop.ts";
 import { svgImage } from "./svg-image.ts";
 import type { Tool } from "./types.ts";
 
-export const TOOLS: Tool[] = [svgImage];
+export const TOOLS: Tool[] = [svgImage, photoCrop];
 
 export interface ToolState {
   tool: Tool;
