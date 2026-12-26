@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import http from "node:http";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { fakeMembers } from "./fake-members.ts";
 
 export interface FakeUser {
   sub: string;
@@ -42,6 +43,8 @@ export async function startFakeNuniId(o: Options) {
     tamper: {} as Record<string, unknown>,
     badSignature: false,
     revoked: 0,
+    /** 회원 관리 API(/api/admin)의 예시 회원과 받은 요청 */
+    members: fakeMembers(),
     close: () => new Promise<void>((r) => server.close(() => r())),
   };
 
@@ -52,6 +55,14 @@ export async function startFakeNuniId(o: Options) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width"><title>개발용 누니 ID</title><style>body{font:17px/1.6 sans-serif;max-width:26em;margin:3em auto;padding:0 1em}a{display:block;padding:.8em 1em;margin:.5em 0;border:1px solid #c9d6ea;border-radius:8px;color:#0d1b3d}</style>${body}`);
 
     if (url.pathname === "/.well-known/jwks.json") return json(200, { keys: [jwk] });
+    if (url.pathname.startsWith("/api/admin/")) {
+      let raw = "";
+      for await (const c of req) raw += c;
+      if (req.headers["x-forwarded-proto"] !== "https") return json(400, { error: "https_required" });
+      if (req.headers.authorization !== `Basic ${Buffer.from(`${o.clientId}:${o.clientSecret}`).toString("base64")}`) return json(401, { error: "invalid_client" });
+      const r = fake.members.handle(req.method!, url, new URLSearchParams(raw), String(req.headers["x-nuni-id-token"] ?? ""));
+      return json(r.status, r.body);
+    }
     if (url.pathname === "/oauth/authorize") {
       const q = url.searchParams;
       if (q.get("client_id") !== o.clientId || q.get("redirect_uri") !== o.redirectUri) return json(400, { error: "invalid client or redirect_uri" });

@@ -1,4 +1,4 @@
-// 관리 화면: 할 일, 글, 시리즈·분류, 홈, 사용자. 로그인·운영자 확인은 app.ts 의 onRequest 에서 먼저 한다.
+// 관리 화면: 할 일, 글, 시리즈·분류, 홈. 로그인·운영자 확인은 app.ts 의 onRequest 에서 먼저 한다.
 import crypto from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Ctx } from "../app.ts";
@@ -383,14 +383,5 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     await saveHome(pool, { blocks: keys.map((key) => ({ key, on: on.has(key) })), featured: [...new Set(list(f, "featured").filter(isUuid))].slice(0, MAX_FEATURED), station: Object.hasOwn(STATIONS, str(f, "station")) ? str(f, "station") : DEFAULT_STATION });
     await audit(pool, req.session!.userId, "home.save");
     return reply.redirect("/admin/home?saved=1", 303);
-  });
-
-  // ---------- 사용자: 계정 관리는 누니 ID 관리 화면이 맡는다 ----------
-  app.get("/admin/users", { preHandler: need(ctx, "system") }, async (req, reply) => {
-    const [users, logs] = await Promise.all([
-      rows(pool, `SELECT nickname, brand_role, platform_admin, last_login_at FROM users ORDER BY last_login_at DESC LIMIT 50`),
-      rows(pool, `SELECT l.at, l.action, l.detail, u.nickname FROM audit_logs l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 50`),
-    ]);
-    return ctx.page(req, reply, A.usersPage({ users, logs, issuer: ctx.cfg.issuer }));
   });
 }

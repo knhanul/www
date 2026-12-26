@@ -56,7 +56,7 @@ const ADMIN: Record<string, string> = {
   "admin-home": "/admin", "admin-posts": "/admin/posts", "admin-post": `/admin/posts/${await id("posts", "play-music-all-day")}`, "admin-preview": `/admin/posts/${await id("posts", "draft-sample")}/preview`,
   "admin-community": "/admin/community", "admin-community-all": "/admin/community?view=all", "admin-community-post": `/admin/community/${await contribution("예약 시간이")}`,
   "admin-series": "/admin/series", "admin-blocks": "/admin/home", "admin-services": "/admin/services", "admin-service": `/admin/items/${await id("items", "pops")}`,
-  "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users", "admin-tools": "/admin/tools",
+  "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users", "admin-user": "/admin/users/00000000-0000-7000-8000-000000000003", "admin-users-stats": "/admin/users/stats", "admin-tools": "/admin/tools",
   "admin-moa": "/admin/moa", "admin-moa-post": `/admin/posts/${await id("posts", "waiting-files")}`, "admin-moa-preview": `/admin/posts/${await id("posts", "waiting-files")}/preview`,
   "admin-disk": "/admin/disk", "admin-disk-preview": "/admin/disk/preview/docker-images", "admin-disk-run": "/admin/disk/runs/20261220-050000-ab12",
 };
