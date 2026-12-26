@@ -1,0 +1,58 @@
+/* 도구 모음 */
+.tool-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.tool-cards a { display: flex; flex-direction: column; height: 100%; padding: 26px 28px; border-radius: 28px; background: var(--tint); }
+.tool-cards a:hover h2 { color: var(--blue); }
+.tool-cards h2 { margin: 18px 0 6px; font-size: 21px; }
+.tool-cards p { color: #41506f; font-size: 15px; }
+.tool-cards .tool-formats { margin-top: auto; padding-top: 16px; color: var(--blue-dark); font-weight: 600; }
+.tool-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--blue); color: #fff; }
+
+/* 도구 하나 */
+.tool-back { margin-bottom: 10px; color: var(--blue-dark); font-weight: 600; }
+.tool { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.tool-drop { display: grid; place-items: center; align-content: center; gap: 12px; min-height: 220px; padding: 28px 20px; border: 2px dashed #b9c5d8; border-radius: 28px; text-align: center; color: var(--muted); }
+.tool-drop.over { border-color: var(--blue); background: #eef5ff; }
+.tool-drop input:focus-visible + label { outline: 3px solid rgb(2 110 248 / 45%); outline-offset: 2px; }
+.tool-drop input:disabled + label { opacity: 0.5; cursor: default; }
+.tool-privacy { margin-top: 12px; color: var(--muted); font-size: 14px; }
+.tool-status { margin-top: 16px; font-weight: 600; }
+.tool-status:empty { display: none; }
+.tool-list { margin-top: 12px; }
+.tool-list li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.tool-list li > div { flex: 1; min-width: 0; }
+.tool-list b { display: block; line-height: 1.4; }
+.tool-list p { color: var(--muted); font-size: 14px; }
+.tool-list .warn { color: #a42525; }
+.tool-thumb { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 12px; overflow: hidden; background: repeating-conic-gradient(#e3e6eb 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
+.tool-thumb:empty { background: var(--tint); }
+.tool-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.tool-remove { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.tool-remove:hover { background: var(--tint); color: var(--text); }
+.tool-after { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.tool-options { display: grid; gap: 20px; padding: 24px; border-radius: 28px; background: var(--tint); }
+.tool-options fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.tool-options legend, .tool-field > label { display: block; margin-bottom: 8px; padding: 0; font-weight: 700; }
+.tool-hint { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: grid; place-items: center; min-height: 44px; padding: 6px 15px; border: 1px solid #c9d0dc; border-radius: 12px; background: #fff; font-weight: 600; }
+.seg input:checked + span { border-color: var(--text); background: var(--text); color: #fff; }
+.seg input:focus-visible + span { outline: 3px solid rgb(2 110 248 / 45%); outline-offset: 2px; }
+.tool-num { display: flex; align-items: center; gap: 8px; }
+.tool-num input { width: 130px; min-height: 44px; padding: 8px 12px; border: 1px solid #c9d0dc; border-radius: 12px; background: #fff; }
+.tool-field input[type="color"] { width: 72px; height: 44px; padding: 4px; border: 1px solid #c9d0dc; border-radius: 12px; background: #fff; cursor: pointer; }
+.tool-options > .btn { min-height: 52px; font-size: 17px; }
+.tool-notes ul { list-style: disc; padding-left: 1.3em; color: #41506f; }
+.tool ~ .block { margin-top: 40px; }
+
+@media (max-width: 860px) {
+  .tool { grid-template-columns: minmax(0, 1fr); }
+  .tool-drop { min-height: 160px; }
+}
+@media (max-width: 600px) {
+  .tool-options { padding: 20px; }
+  .tool-list li { flex-wrap: wrap; gap: 10px; }
+  .tool-list li > div { flex: 1 1 calc(100% - 130px); }
+  .tool-list li > .btn { order: 1; flex: 1 1 100%; }
+}

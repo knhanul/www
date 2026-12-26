@@ -110,7 +110,7 @@ describe("관리자 접근 제어", () => {
   const pages: Record<string, string[]> = {
     write: ["/admin", "/admin/posts", "/admin/posts/new"],
     review: ["/admin/series", "/admin/home", "/admin/community"],
-    release: ["/admin/services", "/admin/downloads", "/admin/services/new"],
+    release: ["/admin/services", "/admin/downloads", "/admin/tools", "/admin/services/new"],
     system: ["/admin/users"],
   };
   const allowed: Record<string, string[]> = { member: [], writer: ["write"], brand: ["write", "review", "release"], admin: ["write", "review", "release", "system"] };

@@ -181,7 +181,7 @@ export function taxonomy(o: { session: Session; series: Row[]; categories: Row[]
 }
 
 // ---------- 홈 ----------
-const mover = html`<span class="mover"><button type="button" class="btn sm" data-move="-1" aria-label="위로">↑</button><button type="button" class="btn sm" data-move="1" aria-label="아래로">↓</button></span>`;
+export const mover = html`<span class="mover"><button type="button" class="btn sm" data-move="-1" aria-label="위로">↑</button><button type="button" class="btn sm" data-move="1" aria-label="아래로">↓</button></span>`;
 export function homeForm(o: { session: Session; config: HomeConfig; posts: Row[]; saved: boolean }): View {
   return {
     title: "홈 화면",

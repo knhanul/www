@@ -6,6 +6,7 @@ import { commentsOn, searchContributions } from "../content/community.ts";
 import { homeConfig, homeData } from "../content/home.ts";
 import { getPost, itemsOfPost, latestPublic, listPublic, movedTo, nextToRead, postsOfItem, publicSeries, PUBLIC, seriesPosts } from "../content/posts.ts";
 import { one, rows, type Row } from "../db.ts";
+import { openTools } from "../tools/index.ts";
 import { esc, type Html } from "../lib/html.ts";
 import { excerpt } from "../lib/markdown.ts";
 import { commentsSection } from "../views/community.ts";
@@ -89,16 +90,18 @@ export function publicRoutes(app: FastifyInstance, ctx: Ctx) {
   );
 
   app.get("/sitemap.xml", async (_req, reply) => {
-    const [posts, series, services, downloads, members] = await Promise.all([
+    const [posts, series, services, downloads, members, tools] = await Promise.all([
       rows(pool, `SELECT slug, updated_at FROM posts p WHERE ${PUBLIC} ORDER BY published_at DESC LIMIT 40000`),
       publicSeries(pool),
       publicItems(pool, "service"),
       publicItems(pool, "download"),
       rows(pool, `SELECT id, updated_at FROM contributions WHERE state = 'public' ORDER BY published_at DESC LIMIT 9000`),
+      openTools(pool),
     ]);
     const url = (p: string, at?: Date) => `<url><loc>${esc(cfg.publicOrigin + p)}</loc>${at ? `<lastmod>${at.toISOString()}</lastmod>` : ""}</url>`;
     const urls = [
-      ...["/", "/stories", "/series", "/services", "/downloads", "/together", "/about"].map((p) => url(p)),
+      ...["/", "/stories", "/series", "/services", "/downloads", "/tools", "/together", "/about"].map((p) => url(p)),
+      ...tools.map((t) => url(`/tools/${t.slug}`)),
       ...posts.map((p) => url(V.postPath(p), p.updated_at)),
       ...series.map((s) => url(`/series/${encodeURIComponent(s.slug)}`)),
       ...[...services, ...downloads].map((i) => url(itemPath(i), i.updated_at)),
