@@ -2,7 +2,8 @@ FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# pdfjs-dist 는 브라우저에 보낼 파일만 쓴다. 서버용 캔버스와 쓰지 않는 파일을 빼면 70MB 쯤 작아진다
+RUN npm ci --omit=dev && rm -rf node_modules/@napi-rs && cd node_modules/pdfjs-dist && rm -rf build cmaps iccs image_decoders standard_fonts types web legacy/build/*.map
 COPY migrations ./migrations
 COPY public ./public
 COPY src ./src

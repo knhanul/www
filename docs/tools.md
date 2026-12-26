@@ -8,7 +8,16 @@
 
 1. `src/tools/<이름>.ts`에 제목, 받는 확장자, 옵션을 적습니다. `src/tools/svg-image.ts`를 본보기로 씁니다. 옵션은 고르기(`choice`), 숫자(`number`), 색(`color`)이 있습니다.
 2. `public/tools/<slug>.js`에서 `convert(file, options)`를 내보냅니다. 파일 하나를 받아 `{ blob, ext, info, warn }`을 돌려주고, 못 바꾸면 이유를 담은 `Error`를 던집니다.
+   - 파일 하나에서 결과가 여러 개 나오면 `{ outs: [{ blob, ext, info, warn }], warn }`을 돌려줍니다. 결과를 크게 늘어놓고 하나씩 받거나 뺄 수 있습니다. `public/tools/photo-crop.js`가 본보기입니다.
+   - 오래 걸리면 세 번째 인자 `report("3쪽")`로 어디까지 했는지 알립니다.
+   - `public/tools/` 안의 다른 파일을 `import`해도 됩니다. 이 폴더는 바뀌었는지 매번 확인하므로 옛 파일이 남지 않습니다.
 3. `src/tools/index.ts`의 `TOOLS`에 더합니다.
+
+### 스캔에서 사진 찾기
+
+`public/tools/photo-find.js`는 화면 없이 계산만 하므로 `tests/12-photo-find.test.ts`에서 바로 시험합니다. 자리와 기울기를 아는 가짜 스캔은 `tests/support/scan.ts`가 만듭니다. 이 저장소는 공개이므로 실제 사진은 넣지 않습니다.
+
+PDF는 `pdfjs-dist`로 읽습니다. 이 도구에서 PDF를 고를 때만 `/assets/pdfjs/`에서 불러옵니다. 운영 이미지에는 `Dockerfile`이 필요한 파일만 남깁니다. 브라우저가 열지 못하는 TIFF는 받지 않습니다.
 
 ## 서버에서 처리하는 도구
 

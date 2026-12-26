@@ -33,7 +33,6 @@ function option(o: ToolOption): Html {
 }
 
 export function toolPage(t: Tool, asset: (p: string) => string): View {
-  const kinds = t.accept.map((e) => e.slice(1).toUpperCase()).join(", ");
   return {
     title: t.title,
     canonical: `/tools/${t.slug}`,
@@ -42,7 +41,7 @@ export function toolPage(t: Tool, asset: (p: string) => string): View {
     body: wrap(html`<p class="tool-back"><a href="/tools">← 도구</a></p>${head(t.title, t.summary)}
       <form class="tool" data-accept="${t.accept.join(",")}"${t.server ? html` data-run="/tools/${t.slug}/run" data-max="${MAX_TOOL_BYTES}"` : html` data-module="${asset(`tools/${t.slug}.js`)}"`}>
         <div class="tool-files">
-          <div class="tool-drop"><input type="file" id="tool-file" class="sr" multiple accept="${t.accept.join(",")}" disabled><label class="btn primary" for="tool-file">${kinds} 파일 고르기</label><p>여러 개를 한꺼번에 고르거나 여기에 끌어다 놓으세요.</p></div>
+          <div class="tool-drop"><input type="file" id="tool-file" class="sr" multiple accept="${t.accept.join(",")}" disabled><label class="btn primary" for="tool-file">${t.from} 파일 고르기</label><p>여러 개를 한꺼번에 고르거나 여기에 끌어다 놓으세요.</p></div>
           <p class="tool-privacy">${t.server ? "파일은 서버에서 처리하고, 결과를 보내기 전에 서버에서 자동으로 지웁니다." : "파일을 서버로 보내지 않고 이 기기 안에서 바꿉니다. 화면을 닫으면 아무것도 남지 않습니다."}</p>
           <p class="tool-status" role="status"></p>
           <ul class="tool-list" hidden></ul>
