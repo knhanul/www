@@ -28,6 +28,7 @@ import { diskRoutes } from "./routes/disk.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { moaRoutes } from "./routes/moa.ts";
 import { publicRoutes } from "./routes/public.ts";
+import { toolRoutes } from "./routes/tools.ts";
 import { layout, type View } from "./views/layout.ts";
 import { messagePage } from "./views/public.ts";
 
@@ -99,7 +100,8 @@ export async function createApp(cfg: Config) {
       useDefaults: false,
       directives: {
         defaultSrc: ["'self'"],
-        imgSrc: ["'self'", "data:"],
+        // blob: 은 도구가 브라우저 안에서 만든 이미지다
+        imgSrc: ["'self'", "data:", "blob:"],
         styleSrc: ["'self'"],
         scriptSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -124,7 +126,7 @@ export async function createApp(cfg: Config) {
   app.addHook("onRequest", async (req, reply) => {
     // PostgreSQL 이 받지 않는 NUL 이 든 주소는 어디에도 없는 주소다
     if (/%00/.test(req.url.split("?")[0]!)) return ctx.notFound(req, reply);
-    if (req.url.startsWith("/assets/") || req.url === "/healthz" || req.routeOptions.config.keyAuth) return;
+    if (req.url.startsWith("/assets/") || req.url === "/healthz" || req.routeOptions.config.keyAuth || req.routeOptions.config.anonymous) return;
     req.session = await loadSession(pool, cfg, req);
     // 관리 화면과 관리 API 는 여기서 한 번 막고, 권한별 검사는 각 경로에서 한다
     if (/^\/admin(\/|\?|$)/i.test(req.url)) {
@@ -135,9 +137,9 @@ export async function createApp(cfg: Config) {
       if (!isStaff(req.session)) return ctx.page(req, reply.code(403), messagePage("관리 권한이 없습니다", "이 화면은 운영자만 볼 수 있습니다.", { href: "/", label: "홈으로" }));
     }
   });
-  // 상태를 바꾸는 요청은 모두 같은 출처 + 세션 CSRF 토큰을 확인한다. 쿠키를 쓰지 않는 모아·운영 API 만 연결 키로 확인한다
+  // 상태를 바꾸는 요청은 모두 같은 출처 + 세션 CSRF 토큰을 확인한다. 쿠키를 쓰지 않는 모아·운영 API 는 연결 키로, 로그인 없이 쓰는 도구는 출처로 확인한다
   app.addHook("preHandler", async (req, reply) => {
-    if (req.method === "GET" || req.method === "HEAD" || req.is404 || req.routeOptions.config.keyAuth) return;
+    if (req.method === "GET" || req.method === "HEAD" || req.is404 || req.routeOptions.config.keyAuth || req.routeOptions.config.anonymous) return;
     if (!req.session) {
       // 글을 쓰는 사이 로그인이 끝난 사람에게는 쓴 글을 살릴 방법을 알려 준다
       if (!String(req.headers.accept ?? "").includes("text/html")) return reply.code(401).send({ error: "login_required" });
@@ -171,6 +173,7 @@ export async function createApp(cfg: Config) {
 
   authRoutes(app, ctx);
   publicRoutes(app, ctx);
+  toolRoutes(app, ctx);
   mediaRoutes(app, ctx);
   adminRoutes(app, ctx);
   adminItemRoutes(app, ctx);

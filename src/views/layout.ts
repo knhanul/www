@@ -15,6 +15,8 @@ export interface View {
   admin?: string;
   /** 회원이 글이나 댓글을 쓰는 화면. 입력 폼의 모양과 편집기를 함께 읽는다 */
   forms?: boolean;
+  /** 도구 화면. 도구의 모양과 동작을 함께 읽는다 */
+  tools?: boolean;
 }
 interface Env {
   cfg: Config;
@@ -30,6 +32,7 @@ const NAV = [
   ["/series", "시리즈"],
   ["/services", "서비스"],
   ["/downloads", "다운로드"],
+  ["/tools", "도구"],
   ["/together", "함께하기"],
 ] as const;
 export const ADMIN_NAV: [string, string, Perm][] = [
@@ -40,12 +43,13 @@ export const ADMIN_NAV: [string, string, Perm][] = [
   ["/admin/home", "홈 화면", "review"],
   ["/admin/services", "서비스", "release"],
   ["/admin/downloads", "다운로드", "release"],
+  ["/admin/tools", "도구", "release"],
   ["/admin/moa", "모아 연결", "write"],
   ["/admin/users", "사용자", "system"],
   ["/admin/disk", "디스크 정리", "system"],
 ];
 
-const line = (d: string) => raw(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`);
+export const line = (d: string) => raw(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`);
 export const icon = {
   search: raw(`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>`),
   home: line("M4 11l8-7 8 7v9h-5v-6H9v6H4z"),
@@ -118,6 +122,7 @@ ${
 <link rel="stylesheet" href="${env.asset("site.css")}">
 ${hasForms && html`<link rel="stylesheet" href="${env.asset("forms.css")}"><meta name="csrf" content="${env.session?.csrf}" data-images="${isAdmin ? "/admin/images" : "/together/images"}"><script src="${env.asset("editor.js")}" defer></script>`}
 ${isAdmin && html`<link rel="stylesheet" href="${env.asset("admin.css")}"><script src="${env.asset("admin.js")}" defer></script>`}
+${v.tools && html`<link rel="stylesheet" href="${env.asset("tools.css")}"><script type="module" src="${env.asset("tools.js")}"></script>`}
 <script src="${env.asset("site.js")}" defer></script>
 ${jsonld && raw(`<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, "\\u003c")}</script>`)}
 </head><body${raw(hasForms ? ` class="has-forms${isAdmin ? " is-admin" : ""}"` : "")}>
