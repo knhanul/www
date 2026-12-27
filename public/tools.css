@@ -69,3 +69,12 @@
   .tool-many img { max-height: 150px; }
   .tool-list > li > .btn { order: 1; flex: 1 1 100%; }
 }
+/* 악보 보기는 쪽을 읽어야 하므로 이 도구만 미리보기를 크게 둔다. 다른 도구는 그대로다 */
+.tool[data-slug="score-view"] .tool-many { grid-template-columns: minmax(0, 1fr); }
+.tool[data-slug="score-view"] .tool-many a { height: auto; }
+.tool[data-slug="score-view"] .tool-many img { width: 100%; max-height: min(78vh, 1100px); height: auto; object-fit: contain; }
+@media (max-width: 600px) {
+  .tool[data-slug="score-view"] .tool-many { grid-template-columns: minmax(0, 1fr); }
+  .tool[data-slug="score-view"] .tool-many a { height: auto; }
+  .tool[data-slug="score-view"] .tool-many img { max-height: min(72vh, 900px); }
+}
