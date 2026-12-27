@@ -2,10 +2,11 @@
 import type { Queryable } from "../db.ts";
 import { one } from "../db.ts";
 import { photoCrop } from "./photo-crop.ts";
+import { scoreView } from "./score-view.ts";
 import { svgImage } from "./svg-image.ts";
 import type { Tool } from "./types.ts";
 
-export const TOOLS: Tool[] = [svgImage, photoCrop];
+export const TOOLS: Tool[] = [svgImage, photoCrop, scoreView];
 
 export interface ToolState {
   tool: Tool;
