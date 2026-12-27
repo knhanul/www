@@ -1,0 +1,29 @@
+/* 악보를 그리는 동안만 쓰는 칸. 인라인 스타일은 보안 정책이 막으므로 여기 둔다 */
+.score-host {
+  position: fixed;
+  left: -20000px;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.score-host.w640 { width: 640px; }
+.score-host.w660 { width: 660px; }
+.score-host.w680 { width: 680px; }
+.score-host.w700 { width: 700px; }
+.score-host.w720 { width: 720px; }
+.score-host.w740 { width: 740px; }
+.score-host.w760 { width: 760px; }
+.score-host.w780 { width: 780px; }
+.score-host.w800 { width: 800px; }
+.score-host.w820 { width: 820px; }
+.score-host.w840 { width: 840px; }
+.score-host.w860 { width: 860px; }
+.score-host.w880 { width: 880px; }
+.score-host.w900 { width: 900px; }
+.score-host.w920 { width: 920px; }
+.score-host.w940 { width: 940px; }
+.score-host.w960 { width: 960px; }
+.score-host.w980 { width: 980px; }
+.score-host.w1000 { width: 1000px; }
+.score-host.w1020 { width: 1020px; }
+.score-host.w1040 { width: 1040px; }
