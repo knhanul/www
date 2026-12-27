@@ -1,1 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2f5bea"/><rect x="104" y="278" width="304" height="76" rx="14" fill="#ffd94a"/><path d="M104 172h208M104 232h144" stroke="#fff" stroke-width="34" stroke-linecap="round" fill="none"/><path d="M344 306V134l64-18v52l-32 9" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" fill="none"/><ellipse cx="312" cy="312" rx="42" ry="33" fill="#14213d" transform="rotate(-18 312 312)"/><path d="M104 404h176" stroke="#9db4ff" stroke-width="34" stroke-linecap="round"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>누니팝스</title>
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2=".88" y2="1">
+      <stop stop-color="#67C6FF"/><stop offset=".55" stop-color="#2196F9"/><stop offset="1" stop-color="#0864E9"/>
+    </linearGradient>
+    <linearGradient id="headphone" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#EDF7FF"/>
+    </linearGradient>
+    <linearGradient id="nuni" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#43ACFF"/><stop offset=".5" stop-color="#1384F5"/><stop offset="1" stop-color="#0648C7"/>
+    </linearGradient>
+    <radialGradient id="dot" cx=".45" cy=".35" r=".72">
+      <stop stop-color="#F4FBFF"/><stop offset=".2" stop-color="#AEDBFF"/><stop offset=".52" stop-color="#65B9FF"/><stop offset=".82" stop-color="#198DF8"/><stop offset="1" stop-color="#0060E8"/>
+    </radialGradient>
+    <path id="nuni-body" d="M0 506 C0 321 150 171 334 171 C519 171 668 321 668 506 L668 690 C668 745 742 745 742 690 L742 400 C742 316 804 255 883 255 C962 255 1024 316 1024 400 L1024 695 C1024 871 881 1013 706 1013 C529 1013 384 871 384 695 L384 506 C384 438 282 438 282 506 L282 872 C282 950 219 1013 141 1013 C63 1013 0 950 0 872 Z"/>
+  </defs>
+  <!-- Rounded square foundation -->
+  <rect x="28" y="28" width="968" height="968" rx="234" fill="url(#base)"/>
+  <!-- Oversized headphones -->
+  <g fill="url(#headphone)">
+    <path d="M103 418 C83 224 263 78 512 78 C761 78 941 224 921 418" fill="none" stroke="url(#headphone)" stroke-width="70" stroke-linecap="round"/>
+    <rect x="47" y="375" width="193" height="443" rx="96.5"/>
+    <rect x="784" y="375" width="193" height="443" rx="96.5"/>
+  </g>
+  <!-- Music and lyric study -->
+  <g fill="#FFFFFF">
+    <path d="M370 252 Q371 237 385 233 L572 184 Q594 178 594 201 V244 L396 297 V442 H370 Z"/>
+    <path d="M568 216 H594 V400 H568 Z"/>
+    <ellipse cx="339" cy="443" rx="63" ry="48" transform="rotate(-28 339 443)"/>
+    <ellipse cx="537" cy="400" rx="63" ry="48" transform="rotate(-28 537 400)"/>
+    <rect x="268" y="544" width="175" height="28" rx="14"/>
+    <rect x="268" y="599" width="138" height="28" rx="14"/>
+  </g>
+  <!-- NUNI mark, 2/3 of total symbol width -->
+  <g transform="translate(350.56 365.21) scale(.6088050314)" stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#nuni-body" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="30"/>
+    <circle cx="883" cy="141" r="141" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="30"/>
+    <use xlink:href="#nuni-body" fill="url(#nuni)"/>
+    <circle cx="883" cy="141" r="141" fill="url(#dot)"/>
+  </g>
+</svg>
