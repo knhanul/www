@@ -21,17 +21,20 @@ export type Archive = ReturnType<typeof createArchive>;
 /** 폴더 이름으로 쓸 수 없는 글자를 바꾼다. Windows 와 SMB 는 끝의 점과 공백을 받지 않는다 */
 const part = (s: string) => s.normalize("NFC").replace(/[^\p{L}\p{N} ._+()-]/gu, "_").replace(/^[. ]+|[. ]+$/g, "") || "_";
 
-async function copy(from: string, to: string, flags: string): Promise<{ size: number; sha256: string }> {
+/** 처리한 바이트를 알린다 */
+type Tick = (done: number) => void;
+
+async function copy(from: string, to: string, flags: string, tick: Tick = () => {}): Promise<{ size: number; sha256: string }> {
   const hash = crypto.createHash("sha256");
   let size = 0;
-  const meter = new Transform({ transform: (c: Buffer, _e, cb) => ((size += c.length), hash.update(c), cb(null, c)) });
+  const meter = new Transform({ transform: (c: Buffer, _e, cb) => ((size += c.length), hash.update(c), tick(size), cb(null, c)) });
   await pipeline(fs.createReadStream(from), meter, fs.createWriteStream(to, { flags, flush: true }));
   return { size, sha256: hash.digest("hex") };
 }
-async function hashOf(file: string): Promise<{ size: number; sha256: string }> {
+async function hashOf(file: string, tick: Tick = () => {}): Promise<{ size: number; sha256: string }> {
   const hash = crypto.createHash("sha256");
   let size = 0;
-  for await (const c of fs.createReadStream(file)) (size += (c as Buffer).length), hash.update(c as Buffer);
+  for await (const c of fs.createReadStream(file)) (size += (c as Buffer).length), hash.update(c as Buffer), tick(size);
   return { size, sha256: hash.digest("hex") };
 }
 
@@ -51,7 +54,7 @@ export function createArchive(root: string | null, log: (m: string) => void = ()
     enabled: root !== null,
     path: at,
     /** 서버에 받은 파일을 보관소에 복사하고 다시 읽어 확인한다. 보관소 안의 상대 경로를 돌려준다 */
-    async store(id: string, from: string, place: Place, size: number, sha256: string): Promise<string | null> {
+    async store(id: string, from: string, place: Place, size: number, sha256: string, step: (stage: "archive" | "check", done: number) => void = () => {}): Promise<string | null> {
       if (!root) return null;
       const dir = path.join(part(place.program), part(place.version));
       const tmp = path.join(at(dir), `.${id}.part`);
@@ -59,8 +62,8 @@ export function createArchive(root: string | null, log: (m: string) => void = ()
         // 보관소 자체는 만들지 않는다. 연결이 빠졌을 때 서버 디스크에 쓰지 않기 위해서다
         await stat(root);
         await mkdir(at(dir), { recursive: true });
-        await copy(from, tmp, "wx");
-        if (!same(await hashOf(tmp), size, sha256)) throw new ArchiveError("NAS 에 저장한 내용이 원본과 다릅니다. 다시 올려 주세요.");
+        await copy(from, tmp, "wx", (n) => step("archive", n));
+        if (!same(await hashOf(tmp, (n) => step("check", n)), size, sha256)) throw new ArchiveError("NAS 에 저장한 내용이 원본과 다릅니다. 다시 올려 주세요.");
         const { name, ext } = path.parse(part(place.filename));
         let rel = path.join(dir, name + ext);
         if (fs.existsSync(at(rel))) rel = path.join(dir, `${name}~${id.slice(0, 8)}${ext}`);

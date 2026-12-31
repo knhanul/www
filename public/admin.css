@@ -32,7 +32,8 @@
 .mover { display: flex; gap: 4px; flex: none; }
 .hash { display: block; color: var(--muted); font-size: 12.5px; word-break: break-all; }
 .upload { margin-top: 14px; }
-.upload progress { width: 100%; margin-top: 10px; }
+.upload progress, .drop-list progress { display: block; width: 100%; height: 12px; margin-top: 10px; accent-color: var(--blue); }
+.upload progress[hidden], .drop-list progress[hidden] { display: none; }
 
 .preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; padding: 14px 18px; background: #fff; border: 1px solid var(--blue); border-radius: var(--radius); }
 .preview-bar a:not(.btn) { color: var(--blue); font-weight: 600; margin-left: 8px; }

@@ -234,6 +234,35 @@ describe("운영자 작업 흐름", () => {
       await ctx.close();
     }
   });
+  it("큰 파일을 올리는 동안 단계별 진행 막대를 보여 준다", async () => {
+    const store = t.ctx.archive.store;
+    let release = () => {};
+    // NAS 에 옮기는 도중에 멈춰 둔다
+    t.ctx.archive.store = async (...a) => {
+      a[5]!("archive", Math.floor(a[3] * 0.4));
+      await new Promise<void>((r) => (release = r));
+      return null;
+    };
+    for (const width of [1280, 390]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+      await login(ctx, "brand");
+      const page = await ctx.newPage();
+      const errors = watch(page);
+      await page.goto(`${t.origin}/admin/items/${await id("items", "nuni-studio")}`);
+      const name = `big-setup-7.0.${width}.exe`;
+      await page.locator("[data-drop] input[type=file]").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.concat([Buffer.from("MZ"), Buffer.alloc(8 * 1024 * 1024)]) });
+      await page.getByRole("button", { name: "초안으로 올리기" }).click();
+      await page.getByText(/NAS에 저장하는 중 40% \(3\.2 MB \/ 8\.0 MB\)/).waitFor();
+      assert.equal(await page.getByLabel(`${name} 진행`).evaluate((b: any) => b.value), 40);
+      assert.equal(await page.evaluate(() => (globalThis as any).document.documentElement.scrollWidth - (globalThis as any).innerWidth), 0);
+      if (SHOTS) await page.locator("[data-drop]").screenshot({ path: path.join(SHOTS, `admin-progress-${width}.png`) });
+      release();
+      await page.waitForURL("**/admin/releases/**");
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    t.ctx.archive.store = store;
+  });
   it("홈 순서를 바꾸고 로그아웃한다", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await login(ctx, "admin");

@@ -123,7 +123,7 @@ export async function demoSeed(pool: pg.Pool, storage: Storage) {
   const pdf = await idOf(`SELECT id FROM items WHERE slug = $1`, "pdf-compare");
   const release = await one(pool, `INSERT INTO releases (item_id, version, changelog, status, published_at) VALUES ($1, '0.0.0-demo', '화면 확인용 예시 파일입니다. 실제 프로그램이 아닙니다.', 'published', now()) RETURNING id`, [pdf]);
   const fileId = crypto.randomUUID();
-  const file = await storage.saveRelease(fileId, "demo-only.zip", Readable.from([Buffer.from("PK\x03\x04demo", "latin1")]), 1024);
+  const file = await storage.saveRelease(fileId, "demo-only.zip", Readable.from([Buffer.from("PK\x03\x04demo", "latin1")]));
   await pool.query(`INSERT INTO release_files (id, release_id, filename, size, sha256, verified_at) VALUES ($1, $2, 'demo-only.zip', $3, $4, now())`, [fileId, release!.id, file.size, file.sha256]);
   await pool.query(`UPDATE items SET current_release_id = $2 WHERE id = $1`, [pdf, release!.id]);
   await demoCommunity(pool);
