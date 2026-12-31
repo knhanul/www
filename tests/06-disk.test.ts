@@ -37,6 +37,9 @@ describe("디스크 정리 화면", () => {
     assert.match(html, /지금 <b>꺼져<\/b> 있습니다/);
     assert.match(html, /일부 완료/);
     assert.match(await admin.text("/admin"), /68% 사용/);
+    assert.match(html, /스왑 [^<]*사용 \(93%\)/);
+    for (const title of ["안 쓰는 도구 이미지", "스톡 운영 DB 백업"]) assert.match(html, new RegExp(`<h3>${title}</h3><span class="badge gray">직접 확인`));
+    assert.match(html, /직접 선택/);
   });
   it("미리보기는 실행하지 않고, 고른 대상만 보낸다", async () => {
     agent.requests.length = 0;
@@ -58,6 +61,17 @@ describe("디스크 정리 화면", () => {
     const html = await admin.text("/admin/disk/preview/old-sources");
     assert.equal((html.match(/data-bytes="\d+" checked/g) ?? []).length, 1);
     assert.equal(itemsOf(html).length, 2);
+  });
+  it("NAS 로 옮기는 항목은 지운다고 하지 않고, 도구 이미지는 아무것도 고르지 않은 채 보여 준다", async () => {
+    for (const a of ["backups", "stock-daily"]) {
+      const html = await admin.text(`/admin/disk/preview/${a}`);
+      assert.match(html, /NAS 로 옮기기/);
+      assert.match(html, /아직 아무것도 옮기지 않았습니다/);
+    }
+    const html = await admin.text("/admin/disk/preview/tool-images");
+    assert.match(html, /정리하기/);
+    assert.equal(itemsOf(html).length, 2);
+    assert.doesNotMatch(html, /data-bytes="\d+" checked/);
   });
   it("대상 없이, 다른 출처에서, 토큰 없이는 실행하지 않는다", async () => {
     agent.requests.length = 0;

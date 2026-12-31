@@ -58,7 +58,7 @@ const ADMIN: Record<string, string> = {
   "admin-series": "/admin/series", "admin-blocks": "/admin/home", "admin-services": "/admin/services", "admin-service": `/admin/items/${await id("items", "pops")}`,
   "admin-download": `/admin/items/${await id("items", "pdf-compare")}`, "admin-users": "/admin/users", "admin-user": "/admin/users/00000000-0000-7000-8000-000000000003", "admin-users-stats": "/admin/users/stats", "admin-tools": "/admin/tools",
   "admin-moa": "/admin/moa", "admin-moa-post": `/admin/posts/${await id("posts", "waiting-files")}`, "admin-moa-preview": `/admin/posts/${await id("posts", "waiting-files")}/preview`,
-  "admin-disk": "/admin/disk", "admin-disk-preview": "/admin/disk/preview/docker-images", "admin-disk-run": "/admin/disk/runs/20261220-050000-ab12",
+  "admin-disk": "/admin/disk", "admin-disk-preview": "/admin/disk/preview/docker-images", "admin-disk-tools": "/admin/disk/preview/tool-images", "admin-disk-daily": "/admin/disk/preview/stock-daily", "admin-disk-run": "/admin/disk/runs/20261220-050000-ab12",
 };
 
 function watch(page: Page): string[] {
