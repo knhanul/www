@@ -43,6 +43,7 @@ npm start         # 운영 실행. 시작할 때 마이그레이션도 적용
 | `RELEASE_ARCHIVE_DIR` | 설치 파일의 원본을 둘 폴더(선택). 운영에서는 NAS를 연결한 폴더 |
 | `WEATHER_API_URL` | 홈의 날씨 요약을 읽어 올 주소. `off`이면 바로가기만 보여 줍니다 |
 | `DISK_AGENT_SOCKET` | 서버 디스크 정리 에이전트의 유닉스 소켓(선택) |
+| `METUBE_URL` | 유튜브 음원 추출을 맡길 MeTube의 서버 안 주소(선택). [docs/tools.md](docs/tools.md) |
 | `OPS_TOKEN` | n8n이 서버 안에서 디스크 API를 부를 때 쓰는 32자 이상의 무작위 값(선택) |
 | `NUNI_ID_ISSUER`, `NUNI_ID_INTERNAL_URL` | 누니 ID 공개 주소와 서버 간 주소(선택) |
 | `NUNI_ID_CLIENT_ID`, `NUNI_ID_CLIENT_SECRET`, `NUNI_ID_BRAND` | 누니 ID에 등록한 클라이언트 |

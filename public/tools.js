@@ -57,12 +57,15 @@ function start(form) {
   const kinds = accept.split(",");
   const $ = (s) => form.querySelector(s);
   const [input, drop, listing, status, after, zipButton, clearButton, go] = ["input[type=file]", ".tool-drop", ".tool-list", ".tool-status", ".tool-after", "[data-zip]", "[data-clear]", ".tool-options > button"].map($);
+  // 파일 대신 주소를 받는 도구는 주소 한 줄이 파일 하나를 대신한다
+  const links = $("textarea");
+  const word = links ? { doing: "추출하는", did: "추출했", not: "추출하지" } : { doing: "바꾸는", did: "바꿨", not: "바꾸지" };
   let rows = [];
   let busy = false;
   const extOf = (name) => /\.[^.]+$/.exec(name)?.[0].toLowerCase() ?? "";
   const options = () => Object.fromEntries(new FormData(form));
   const done = () => rows.flatMap((r) => r.outs);
-  const ready = () => rows.some((r) => !r.outs.length && !r.bad);
+  const ready = () => rows.some((r) => !r.outs.length && !r.bad) || Boolean(links?.value.trim());
 
   const convert = run
     ? async (file, o) => {
@@ -85,13 +88,13 @@ function start(form) {
     listing.hidden = after.hidden = !rows.length;
     zipButton.hidden = done().length < 2;
     go.disabled = busy || !ready();
-    input.disabled = zipButton.disabled = clearButton.disabled = busy;
+    (links ?? input).disabled = zipButton.disabled = clearButton.disabled = busy;
   }
   function reset(r) {
     for (const out of r.outs) URL.revokeObjectURL(out.url);
     r.outs = [];
     r.note.className = r.bad ? "warn" : "";
-    r.note.textContent = r.bad || size(r.file.size);
+    r.note.textContent = r.bad || (links ? "" : size(r.file.size));
     r.thumb.replaceChildren();
     r.get.hidden = true;
     r.many.replaceChildren();
@@ -101,7 +104,7 @@ function start(form) {
     if (busy || !files.length) return;
     status.textContent = "";
     for (const file of files) {
-      const r = { file, outs: [], bad: !kinds.includes(extOf(file.name)) ? `${kinds.join(", ")} 파일만 쓸 수 있습니다.` : !file.size ? "빈 파일입니다." : max && file.size > Number(max) ? `파일이 너무 큽니다. ${size(Number(max))}까지 쓸 수 있습니다.` : "" };
+      const r = { file, outs: [], bad: links ? "" : !kinds.includes(extOf(file.name)) ? `${kinds.join(", ")} 파일만 쓸 수 있습니다.` : !file.size ? "빈 파일입니다." : max && file.size > Number(max) ? `파일이 너무 큽니다. ${size(Number(max))}까지 쓸 수 있습니다.` : "" };
       r.note = make("p");
       r.name = make("b", { textContent: file.name });
       r.thumb = make("span", { className: "tool-thumb" });
@@ -176,8 +179,15 @@ function start(form) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (busy) return;
+    if (links) {
+      const list = [...new Set(links.value.split(/\s+/).filter(Boolean))].filter((s) => !rows.some((r) => r.file.name === s));
+      if (list.length > 10) return void (status.textContent = "한 번에 10개까지 넣을 수 있습니다.");
+      add(list.map((name) => ({ name })));
+      links.value = "";
+    }
     const o = options();
     const todo = rows.filter((r) => !r.outs.length && !r.bad);
+    if (!todo.length) return show();
     busy = true;
     show();
     // 변환하는 동안 옵션이 바뀌어 결과가 섞이지 않게 한다
@@ -185,7 +195,7 @@ function start(form) {
     for (const f of fields) f.disabled = true;
     let failed = 0;
     for (const [i, r] of todo.entries()) {
-      const report = (detail) => (status.textContent = `${todo.length}개 중 ${i + 1}번째를 바꾸는 중${detail ? ` (${detail})` : ""}…`);
+      const report = (detail) => (status.textContent = `${todo.length}개 중 ${i + 1}번째를 ${word.doing} 중${detail ? ` (${detail})` : ""}…`);
       report();
       try {
         const result = await convert(r.file, o, report);
@@ -193,7 +203,8 @@ function start(form) {
           showMany(r, result.outs, result.warn);
           continue;
         }
-        const out = keep(r, r.file.name.replace(/\.[^.]+$/, ""), result);
+        const out = keep(r, result.name ?? r.file.name.replace(/\.[^.]+$/, ""), result);
+        if (result.name) r.name.textContent = result.name;
         r.note.className = result.warn ? "warn" : "";
         r.note.textContent = out.text;
         if (out.blob.type.startsWith("image/")) r.thumb.replaceChildren(make("img", { src: out.url, alt: "" }));
@@ -209,7 +220,7 @@ function start(form) {
     busy = false;
     const made = done().length;
     const extra = made > rows.filter((r) => r.outs.length).length ? ` 결과는 모두 ${made}개입니다.` : "";
-    status.textContent = failed ? `${todo.length - failed}개를 바꿨고 ${failed}개는 바꾸지 못했습니다. 이유를 확인해 주세요.${extra}` : `${todo.length}개를 바꿨습니다.${extra}`;
+    status.textContent = failed ? `${todo.length - failed}개를 ${word.did}고 ${failed}개는 ${word.not} 못했습니다. 이유를 확인해 주세요.${extra}` : `${todo.length}개를 ${word.did}습니다.${extra}`;
     show();
     // 휴대폰에서는 결과가 버튼보다 위에 있어 화면 밖일 수 있다
     const { top, bottom } = status.getBoundingClientRect();
@@ -226,11 +237,12 @@ function start(form) {
   };
   $(".tool-options").addEventListener("change", () => {
     visible();
-    if (done().length) status.textContent = "옵션을 바꿨습니다. 변환하기를 누르면 새로 만듭니다.";
+    if (done().length) status.textContent = `옵션을 바꿨습니다. ${go.textContent}를 누르면 새로 만듭니다.`;
     for (const r of rows) reset(r);
     show();
   });
-  input.addEventListener("change", () => {
+  links?.addEventListener("input", show);
+  input?.addEventListener("change", () => {
     add([...input.files]);
     input.value = "";
   });
@@ -247,11 +259,11 @@ function start(form) {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     zipButton.disabled = false;
   };
-  // 끌어 놓기가 빗나가도 브라우저가 파일을 열어 화면이 바뀌지 않게 한다
-  for (const type of ["dragover", "drop"]) document.addEventListener(type, (e) => e.preventDefault());
-  for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, () => drop.classList.add("over"));
-  for (const type of ["dragleave", "drop"]) drop.addEventListener(type, () => drop.classList.remove("over"));
-  drop.addEventListener("drop", (e) => add([...e.dataTransfer.files]));
+  // 끌어 놓기가 빗나가도 브라우저가 파일을 열어 화면이 바뀌지 않게 한다. 주소 칸에는 주소를 끌어다 놓을 수 있다
+  if (drop) for (const type of ["dragover", "drop"]) document.addEventListener(type, (e) => e.preventDefault());
+  for (const type of ["dragenter", "dragover"]) drop?.addEventListener(type, () => drop.classList.add("over"));
+  for (const type of ["dragleave", "drop"]) drop?.addEventListener(type, () => drop.classList.remove("over"));
+  drop?.addEventListener("drop", (e) => add([...e.dataTransfer.files]));
   visible();
   show();
 }

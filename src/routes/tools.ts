@@ -5,6 +5,7 @@ import { audit } from "../db.ts";
 import { openTools, saveTools, TOOLS, toolStates } from "../tools/index.ts";
 import { createToolJobs, MAX_TOOL_BYTES } from "../tools/jobs.ts";
 import { readOptions, ToolError } from "../tools/types.ts";
+import { youtubeAudio } from "../tools/youtube-audio.ts";
 import * as V from "../views/tools.ts";
 import { need } from "./admin.ts";
 import { formOf, list } from "./forms.ts";
@@ -21,10 +22,13 @@ export function toolRoutes(app: FastifyInstance, ctx: Ctx) {
   const { pool, cfg } = ctx;
   const release = { preHandler: need(ctx, "release") };
 
-  app.get("/tools", async (req, reply) => ctx.page(req, reply, V.toolsPage(await openTools(pool))));
+  app.get("/tools", async (req, reply) => ctx.page(req, reply, V.toolsPage(await openTools(pool, req.session))));
   app.get("/tools/:slug", async (req: SlugReq, reply) => {
-    const tool = (await openTools(pool)).find((t) => t.slug === req.params.slug);
-    return tool ? ctx.page(req, reply, V.toolPage(tool, ctx.asset)) : ctx.notFound(req, reply);
+    const tool = (await openTools(pool, req.session)).find((t) => t.slug === req.params.slug);
+    if (tool) return ctx.page(req, reply, V.toolPage(tool, { asset: ctx.asset, session: req.session, offline: tool.slug === youtubeAudio.slug && !ctx.metube.ready }));
+    // 로그인이 끝난 운영자가 즐겨찾기로 들어온 경우
+    if (!req.session && TOOLS.some((t) => t.perm && t.slug === req.params.slug)) return reply.redirect(`/auth/nuni/login?next=${encodeURIComponent(`/tools/${req.params.slug}`)}`, 303);
+    return ctx.notFound(req, reply);
   });
 
   void app.register(async (api) => {

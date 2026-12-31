@@ -19,6 +19,7 @@ import { createWeather, type WeatherSource } from "./content/weather.ts";
 import { createPool } from "./db.ts";
 import { createDiskAgent, type DiskAgent } from "./ops/disk.ts";
 import { createMembers, type Members } from "./ops/members.ts";
+import { createMetube, type Metube } from "./ops/metube.ts";
 import { createArchive, type Archive } from "./lib/archive.ts";
 import { createStorage, type Storage } from "./lib/storage.ts";
 import { adminRoutes } from "./routes/admin.ts";
@@ -31,6 +32,7 @@ import { memberRoutes } from "./routes/members.ts";
 import { moaRoutes } from "./routes/moa.ts";
 import { publicRoutes } from "./routes/public.ts";
 import { toolRoutes } from "./routes/tools.ts";
+import { youtubeAudioRoutes } from "./routes/youtube-audio.ts";
 import { layout, type View } from "./views/layout.ts";
 import { messagePage } from "./views/public.ts";
 
@@ -48,6 +50,7 @@ export interface Ctx {
   weather: WeatherSource;
   members: Members;
   disk: DiskAgent;
+  metube: Metube;
   /** 정적 파일 주소에 내용 해시를 붙인다 */
   asset(p: string): string;
   page(req: FastifyRequest, reply: FastifyReply, view: View): FastifyReply;
@@ -91,6 +94,7 @@ export async function createApp(cfg: Config) {
     members: createMembers(cfg.oidc),
     weather: createWeather(cfg.weatherUrl, (m) => app.log.warn(m)),
     disk: createDiskAgent(cfg.diskSocket),
+    metube: createMetube(cfg.metubeUrl, (m) => app.log.warn(m)),
     asset,
     page: (req, reply, view) => {
       const personal = Boolean(req.session) || view.admin !== undefined;
@@ -183,6 +187,7 @@ export async function createApp(cfg: Config) {
   authRoutes(app, ctx);
   publicRoutes(app, ctx);
   toolRoutes(app, ctx);
+  youtubeAudioRoutes(app, ctx);
   mediaRoutes(app, ctx);
   adminRoutes(app, ctx);
   adminItemRoutes(app, ctx);
@@ -199,6 +204,7 @@ export async function createApp(cfg: Config) {
   cleanup.unref();
   app.addHook("onClose", async () => {
     clearInterval(cleanup);
+    ctx.metube.close();
     await pool.end();
   });
   return { app, pool, ctx };

@@ -1,12 +1,15 @@
 // 도구 목록. 한 줄을 더하거나 빼면 도구 화면과 관리 화면에 함께 반영된다.
+import { can } from "../auth/permissions.ts";
+import type { Session } from "../auth/sessions.ts";
 import type { Queryable } from "../db.ts";
 import { one } from "../db.ts";
 import { photoCrop } from "./photo-crop.ts";
 import { scoreView } from "./score-view.ts";
 import { svgImage } from "./svg-image.ts";
 import type { Tool } from "./types.ts";
+import { youtubeAudio } from "./youtube-audio.ts";
 
-export const TOOLS: Tool[] = [svgImage, photoCrop, scoreView];
+export const TOOLS: Tool[] = [svgImage, photoCrop, scoreView, youtubeAudio];
 
 export interface ToolState {
   tool: Tool;
@@ -22,7 +25,8 @@ export async function toolStates(db: Queryable): Promise<ToolState[]> {
   });
   return [...known, ...TOOLS.filter((t) => !known.some((k) => k.tool === t)).map((tool) => ({ tool, on: true }))];
 }
-export const openTools = async (db: Queryable): Promise<Tool[]> => (await toolStates(db)).filter((s) => s.on).map((s) => s.tool);
+/** 켜 둔 도구 중 이 사람이 쓸 수 있는 것 */
+export const openTools = async (db: Queryable, session: Session | null = null): Promise<Tool[]> => (await toolStates(db)).filter((s) => s.on && (!s.tool.perm || can(session, s.tool.perm))).map((s) => s.tool);
 
 export const saveTools = (db: Queryable, v: { slug: string; on: boolean }[]) =>
   db.query(`INSERT INTO settings (key, value) VALUES ('tools', $1) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [JSON.stringify(v)]);

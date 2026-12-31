@@ -1,3 +1,5 @@
+import type { Perm } from "../auth/permissions.ts";
+
 // 도구 하나를 설명하는 값. 화면과 옵션 칸은 이 값으로 만든다. 더하고 빼는 방법은 docs/tools.md
 export type ToolOption = {
   name: string;
@@ -42,6 +44,10 @@ export interface Tool {
   accept: string[];
   options: ToolOption[];
   notes?: string[];
+  /** 있으면 이 권한을 가진 사람에게만 보이고 열린다 */
+  perm?: Perm;
+  /** 파일 대신 주소를 받는 도구. 처리는 public/tools/<slug>.js 가 맡는다 */
+  link?: { label: string; placeholder: string; hint: string; action: string; privacy: string };
   /** 브라우저가 못 하는 일만 서버에서 한다. 없으면 파일이 서버로 가지 않는다 */
   server?: { run(job: ToolJob): Promise<ToolResult> };
 }
