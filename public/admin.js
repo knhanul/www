@@ -52,15 +52,40 @@ for (const ul of document.querySelectorAll("[data-sortable]")) {
   });
 }
 
-/** 파일 하나를 그대로 보낸다. 실패하면 이유를 담아 던진다 */
-const sendFile = (url, file, onprogress) =>
+const bytes = (n) => (n < 1024 ** 2 ? `${Math.ceil(n / 1024)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
+/** 진행 막대와 그 아래 글. 단계마다 0 부터 다시 찬다 */
+const STAGES = { send: "올리는 중", wait: "서버에서 확인하는 중", archive: "NAS에 저장하는 중", check: "저장한 파일을 확인하는 중" };
+const showStep = (bar, text) => (stage, done, total) => {
+  const n = total ? Math.floor((done / total) * 100) : 0;
+  if (stage === "wait") bar.removeAttribute("value");
+  else bar.value = n;
+  text.textContent = stage === "wait" ? `${STAGES.wait}…` : `${STAGES[stage]} ${n}% (${bytes(done)} / ${bytes(total)})`;
+};
+
+/** 파일 하나를 그대로 보낸다. 실패하면 이유를 담아 던진다. onstep(단계, 한 만큼, 전체) */
+const sendFile = (url, file, onstep) =>
   new Promise((ok, fail) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+    let timer;
+    // 다 보낸 뒤 서버가 NAS 에 옮기는 동안은 서버에 물어본다
+    const poll = async () => {
+      const s = await fetch(`/admin/uploads/${key}`, { headers: { accept: "application/json" } }).then((r) => r.json()).catch(() => ({}));
+      if (xhr.readyState === 4) return;
+      if (STAGES[s.stage]) onstep(s.stage, s.done, s.total);
+      timer = setTimeout(poll, 700);
+    };
+    xhr.open("POST", `${url}&upload=${key}`);
+    xhr.onloadend = () => clearTimeout(timer);
+    xhr.upload.onload = () => {
+      onstep("wait");
+      if (/^\/admin\/(items|releases)\//.test(url)) void poll();
+    };
+    onstep("send", 0, file.size);
     xhr.setRequestHeader("content-type", "application/octet-stream");
     xhr.setRequestHeader("x-csrf-token", csrf);
     xhr.setRequestHeader("accept", "application/json");
-    xhr.upload.onprogress = (ev) => ev.lengthComputable && onprogress((ev.loaded / ev.total) * 100);
+    xhr.upload.onprogress = (ev) => ev.lengthComputable && onstep("send", ev.loaded, ev.total);
     xhr.onerror = () => fail(new Error("연결이 끊겼습니다. 다시 올려 주세요."));
     xhr.onload = () => {
       let data = {};
@@ -106,16 +131,18 @@ for (const box of document.querySelectorAll("[data-drop]")) {
     for (const [i, file] of files.entries()) {
       const info = data.files[i];
       if (rows.some((r) => r.name === info.name)) continue;
-      const error = info.error || (file.size > Number(box.dataset.max) ? "파일이 너무 큽니다." : file.size ? "" : "빈 파일입니다.");
-      const note = make("p", { className: error || info.warning ? "hint warn" : "hint", textContent: error || info.warning || (info.version ? info.kind : `${info.kind} · 이름에서 버전을 찾지 못했습니다. 버전을 적어 주세요.`) });
-      const row = { name: info.name, file, note, done: false };
+      const error = info.error || (file.size ? "" : "빈 파일입니다.");
+      const note = make("p", { className: error || info.warning ? "hint warn" : "hint", textContent: error || info.warning || (info.version ? `${info.kind} · ${bytes(file.size)}` : `${info.kind} · ${bytes(file.size)} · 이름에서 버전을 찾지 못했습니다. 버전을 적어 주세요.`) });
+      const bar = make("progress", { max: 100, value: 0, hidden: true });
+      bar.setAttribute("aria-label", `${info.name} 진행`);
+      const row = { name: info.name, file, note, bar, done: false };
       const drop = make("button", { type: "button", className: "btn sm", textContent: "빼기" });
       drop.onclick = () => {
         if (busy) return;
         rows = rows.filter((r) => r !== row);
         show();
       };
-      const kids = [make("div", {}, make("b", { textContent: info.name }), note)];
+      const kids = [make("div", {}, make("b", { textContent: info.name }), bar, note)];
       if (!error) {
         row.version = make("input", { value: info.version, maxLength: 40, placeholder: "예: 1.2.0" });
         row.version.setAttribute("aria-label", `${info.name} 버전`);
@@ -154,15 +181,18 @@ for (const box of document.querySelectorAll("[data-drop]")) {
       const at = `${todo.length}개 중 ${i + 1}번째`;
       status.textContent = `${at} 올리는 중… 이 화면을 닫지 마세요.`;
       r.version.disabled = true;
+      r.bar.hidden = false;
+      r.note.className = "hint";
       try {
-        const out = await sendFile(`${box.dataset.drop}/files?${new URLSearchParams({ name: r.name, version: r.version.value.trim() })}`, r.file, (n) => (r.note.textContent = n < 100 ? `${Math.floor(n)}%` : "검증하는 중…"));
+        const out = await sendFile(`${box.dataset.drop}/files?${new URLSearchParams({ name: r.name, version: r.version.value.trim() })}`, r.file, showStep(r.bar, r.note));
         made.add(out.release);
         r.done = true;
-        r.note.className = "hint";
+        r.bar.value = 100;
         r.note.textContent = `${out.version} 초안에 넣었습니다.`;
       } catch (e) {
         failed++;
         r.version.disabled = false;
+        r.bar.hidden = true;
         r.note.className = "hint warn";
         r.note.textContent = e.message;
       }
@@ -195,8 +225,7 @@ for (const form of document.querySelectorAll("form[data-upload]")) {
     }
     button.disabled = true;
     bar.hidden = false;
-    status.textContent = "올리는 중… 이 화면을 닫지 마세요.";
-    sendFile(`${form.dataset.upload}?${new URLSearchParams({ name: f.name, sha256: form.elements.sha256?.value.trim() ?? "" })}`, f, (n) => (bar.value = n)).then(
+    sendFile(`${form.dataset.upload}?${new URLSearchParams({ name: f.name, sha256: form.elements.sha256?.value.trim() ?? "" })}`, f, showStep(bar, status)).then(
       () => location.reload(),
       (e) => {
         status.textContent = e.message;

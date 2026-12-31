@@ -153,7 +153,7 @@ describe("배포 버전", () => {
     assert.equal((await guest.req(`/downloads/file/${f.id}`)).status, 404);
   });
 
-  it("형식·검증값·크기·이름이 맞지 않는 파일을 거부하고 찌꺼기를 남기지 않는다", async () => {
+  it("형식·검증값·이름이 맞지 않는 파일을 거부하고 찌꺼기를 남기지 않는다", async () => {
     const v = await draft("nuni-studio", "0.1.0");
     const dir = path.join(t.dataDir, "releases");
     const before = fs.readdirSync(dir).length;
@@ -161,12 +161,6 @@ describe("배포 버전", () => {
     assert.equal((await addFile(v, "a.exe", Buffer.from("PK not exe"))).status, 422);
     assert.equal((await addFile(v, "a.exe", exe("x"), "0".repeat(64))).status, 422);
     assert.equal((await addFile(v, "../a.exe", exe("x"))).status, 422);
-    // 서버가 받기를 멈추고 연결을 끊으므로, 413 을 읽거나 연결이 끊긴다
-    const t0 = Date.now();
-    const big = await addFile(v, "big.exe", exe("x".repeat(3 * 1024 * 1024))).catch(() => ({ status: 413 }));
-    assert.equal(big.status, 413);
-    assert.ok(Date.now() - t0 < 5000);
-    assert.equal((await t.pool.query(`SELECT count(*) AS n FROM release_files WHERE filename = 'big.exe'`)).rows[0].n, 0);
     assert.equal(fs.readdirSync(dir).length, before);
     assert.equal(fs.readdirSync(path.join(t.dataDir, "tmp")).length, 0);
     assert.equal((await addFile(v, "a.exe", exe("x"))).status, 200);

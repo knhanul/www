@@ -12,18 +12,20 @@ import { audit, isUniqueViolation, one, rows, tx, type Queryable, type Row } fro
 import { ArchiveError, type Place } from "../lib/archive.ts";
 import { foreignImages, mediaIds } from "../lib/markdown.ts";
 import { fileKind, normalizeVersion, primaryFirst, shouldReplace, versionInName } from "../lib/release-name.ts";
-import { RELEASE_EXTENSIONS } from "../lib/storage.ts";
-import { isDate, isUuid, slugify } from "../lib/text.ts";
+import { RELEASE_EXTENSIONS, UploadError } from "../lib/storage.ts";
+import { fileSize, isDate, isUuid, slugify } from "../lib/text.ts";
 import * as A from "../views/admin.ts";
 import { itemPage, messagePage } from "../views/public.ts";
 import { need } from "./admin.ts";
 import { formOf, link, list, pick, str, uuid, int, type Form } from "./forms.ts";
 
+/** 올린 뒤에도 서버에 남겨 둘 공간 */
+const KEEP_FREE = 2 * 1024 ** 3;
 const VERSION_RULE = /^[0-9A-Za-z][0-9A-Za-z.+_-]*$/;
 const TRI = ["unknown", "yes", "no"] as const;
 
 export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
-  const { pool, storage, archive, cfg } = ctx;
+  const { pool, storage, archive } = ctx;
   const release = { preHandler: need(ctx, "release") };
   const deny = (req: FastifyRequest, reply: FastifyReply, title: string, text: string, href: string) => ctx.page(req, reply.code(409), messagePage(title, text, { href, label: "돌아가기" }));
 
@@ -122,7 +124,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!item) return ctx.notFound(req, reply);
     const [shots, releases] = await Promise.all([shotsOf(pool, item.id), releasesOf(pool, item.id, false)]);
     const q = req.query as Form;
-    return ctx.page(req, reply, A.itemForm({ session: req.session!, kind: item.kind, item, shots, releases, maxBytes: cfg.maxReleaseBytes, saved: "saved" in q }));
+    return ctx.page(req, reply, A.itemForm({ session: req.session!, kind: item.kind, item, shots, releases, saved: "saved" in q }));
   });
   app.post<{ Params: { id: string } }>("/admin/items/:id", release, async (req, reply) => {
     const item = await itemById(req.params.id);
@@ -147,7 +149,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
       }
       errors.push("다른 창에서 먼저 저장했습니다. 새로 고친 뒤 다시 저장해 주세요.");
     }
-    return ctx.page(req, reply.code(422), A.itemForm({ session: req.session!, kind: item.kind, item: { ...item, ...v, version: int(f, "version") }, shots, releases: await releasesOf(pool, item.id, false), maxBytes: cfg.maxReleaseBytes, errors }));
+    return ctx.page(req, reply.code(422), A.itemForm({ session: req.session!, kind: item.kind, item: { ...item, ...v, version: int(f, "version") }, shots, releases: await releasesOf(pool, item.id, false), errors }));
   });
 
   app.get<{ Params: { id: string } }>("/admin/items/:id/preview", release, async (req, reply) => {
@@ -198,7 +200,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
     const r = await releaseById(req.params.id);
     if (!r) return ctx.notFound(req, reply);
     const files = await rows(pool, `SELECT * FROM release_files WHERE release_id = $1 ORDER BY filename`, [r.id]);
-    return ctx.page(req, reply, A.releasePage({ session: req.session!, release: r, files: primaryFirst(files as (Row & { filename: string; is_primary: boolean })[]), error: str(req.query as Form, "error", 20), maxBytes: cfg.maxReleaseBytes }));
+    return ctx.page(req, reply, A.releasePage({ session: req.session!, release: r, files: primaryFirst(files as (Row & { filename: string; is_primary: boolean })[]), error: str(req.query as Form, "error", 20) }));
   });
 
   app.post<{ Params: { id: string } }>("/admin/releases/:id", release, async (req, reply) => {
@@ -218,6 +220,11 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
     withdraw: { from: ["published"], to: "withdrawn" },
     current: { from: ["published"], to: "published" },
   };
+  /** 크기 제한은 없지만, 서버 디스크를 다 채워 다른 서비스까지 멈추게 하지는 않는다. 둘 수 있으면 빈 문자열 */
+  async function noRoom(need: number): Promise<string> {
+    const free = await storage.freeBytes();
+    return free - need >= KEEP_FREE ? "" : `서버 디스크가 부족합니다. 파일은 ${fileSize(need)}인데 지금 받을 수 있는 크기는 ${fileSize(Math.max(0, free - KEEP_FREE))}입니다. 쓰지 않는 버전의 배포를 중지하거나 디스크를 정리한 뒤 다시 올려 주세요.`;
+  }
   /** 배포를 멈춘 버전은 보관소의 원본이 온전할 때만 서버의 사본을 지운다 */
   async function dropCopies(id: string) {
     if (!archive.enabled) return;
@@ -241,7 +248,10 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
         for (const f of files) {
           try {
             // 공개하는 파일은 서버의 사본과 보관소의 원본을 모두 갖춘다
-            if (f.archive_path && archive.enabled && !fs.existsSync(storage.releasePath(f.id))) await archive.fetch(f.archive_path, storage.releasePath(f.id), f.size, f.sha256);
+            if (f.archive_path && archive.enabled && !fs.existsSync(storage.releasePath(f.id))) {
+              if (await noRoom(f.size)) return back("space");
+              await archive.fetch(f.archive_path, storage.releasePath(f.id), f.size, f.sha256);
+            }
             if (!f.archive_path && archive.enabled && (await storage.verifyRelease(f.id, f.size, f.sha256))) {
               const at = await archive.store(f.id, storage.releasePath(f.id), { program: r.slug, version: r.version, filename: f.filename }, f.size, f.sha256);
               await pool.query(`UPDATE release_files SET archive_path = $2 WHERE id = $1`, [f.id, at]);
@@ -286,15 +296,26 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   /** 파일을 확인해 서버에 받고 보관소에 원본을 둔다. 보관소에 못 두면 아무것도 남기지 않는다 */
-  async function receive(id: string, place: Place, body: Readable, expected = "") {
-    const saved = await storage.saveRelease(id, place.filename, body, cfg.maxReleaseBytes, expected);
+  async function receive(req: FastifyRequest, id: string, place: Place, expected = "") {
+    const need = Number(req.headers["content-length"] ?? NaN);
+    if (!Number.isSafeInteger(need)) throw new UploadError("파일 크기를 알 수 없어 받지 않았습니다.", 411);
+    const lack = await noRoom(need);
+    if (lack) throw new UploadError(lack, 409);
+    const saved = await storage.saveRelease(id, place.filename, req.body as Readable, expected);
+    const key = String((req.query as Form).upload ?? "");
     try {
-      return { ...saved, at: await archive.store(id, storage.releasePath(id), place, saved.size, saved.sha256) };
+      const step = (stage: string, done: number) => void (isUuid(key) && steps.set(key, { stage, done, total: saved.size }));
+      return { ...saved, at: await archive.store(id, storage.releasePath(id), place, saved.size, saved.sha256, step) };
     } catch (e) {
       await storage.removeRelease(id);
       throw e;
+    } finally {
+      steps.delete(key);
     }
   }
+  /** 다 받은 파일을 NAS 에 옮기고 확인하는 동안의 진행. 화면이 올릴 때 정한 번호로 물어본다 */
+  const steps = new Map<string, { stage: string; done: number; total: number }>();
+  app.get<{ Params: { key: string } }>("/admin/uploads/:key", release, async (req, reply) => reply.header("cache-control", "no-store").send(steps.get(req.params.key) ?? {}));
   const discard = async (id: string, at: string | null) => {
     await storage.removeRelease(id);
     await archive.remove(at);
@@ -332,7 +353,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
   void app.register(async (scope) => {
     scope.addContentTypeParser("application/octet-stream", (_req, payload, done) => done(null, payload));
     /** 파일을 확인해 저장하고, 고른 버전의 초안에 넣는다. 버전이 없으면 초안을 만든다 */
-    scope.post<{ Params: { id: string } }>("/admin/items/:id/files", { ...release, bodyLimit: cfg.maxReleaseBytes }, async (req, reply) => {
+    scope.post<{ Params: { id: string } }>("/admin/items/:id/files", { ...release, bodyLimit: Number.MAX_SAFE_INTEGER }, async (req, reply) => {
       const item = await programById(req.params.id);
       if (!item) return reply.code(404).send({ error: "프로그램을 찾을 수 없습니다." });
       const q = req.query as Form;
@@ -343,7 +364,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
       const why = await blocked(pool, item.id, version, filename);
       if (why) return reply.code(409).send({ error: why });
       const id = crypto.randomUUID();
-      const { size, sha256, at } = await receive(id, { program: item.slug, version, filename }, req.body as Readable);
+      const { size, sha256, at } = await receive(req, id, { program: item.slug, version, filename });
       try {
         const releaseId = await tx(pool, async (c) => {
           const made = await one(c, `INSERT INTO releases (item_id, version, released_on) VALUES ($1, $2, (now() AT TIME ZONE 'Asia/Seoul')::date) ON CONFLICT (item_id, version) DO NOTHING RETURNING id`, [item.id, version]);
@@ -362,7 +383,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
         throw e;
       }
     });
-    scope.post<{ Params: { id: string } }>("/admin/releases/:id/files", { ...release, bodyLimit: cfg.maxReleaseBytes }, async (req, reply) => {
+    scope.post<{ Params: { id: string } }>("/admin/releases/:id/files", { ...release, bodyLimit: Number.MAX_SAFE_INTEGER }, async (req, reply) => {
       const r = await releaseById(req.params.id);
       if (!r) return reply.code(404).send({ error: "버전을 찾을 수 없습니다." });
       if (r.status !== "draft") return reply.code(409).send({ error: "초안 상태에서만 파일을 바꿀 수 있습니다." });
@@ -371,7 +392,7 @@ export function adminItemRoutes(app: FastifyInstance, ctx: Ctx) {
       if (!NAME.test(filename)) return reply.code(422).send({ error: NAME_RULE });
       if (await one(pool, `SELECT 1 FROM release_files WHERE release_id = $1 AND filename = $2`, [r.id, filename])) return reply.code(409).send({ error: "같은 이름의 파일이 있습니다. 먼저 지워 주세요." });
       const id = crypto.randomUUID();
-      const { size, sha256, at } = await receive(id, { program: r.slug, version: r.version, filename }, req.body as Readable, str(q, "sha256", 64));
+      const { size, sha256, at } = await receive(req, id, { program: r.slug, version: r.version, filename }, str(q, "sha256", 64));
       try {
         // 받는 동안 상태가 바뀌었으면 넣지 않는다
         const ins = await pool.query(`INSERT INTO release_files (id, release_id, filename, size, sha256, archive_path) SELECT $1, id, $3, $4, $5, $6 FROM releases WHERE id = $2 AND status = 'draft'`, [id, r.id, filename, size, sha256, at]);

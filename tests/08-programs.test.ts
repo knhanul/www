@@ -71,13 +71,25 @@ describe("여러 파일 올리기", () => {
   });
   it("거절한 파일은 남기지 않는다", async () => {
     const before = stored();
-    for (const [n, v, b, status] of [["player-setup-1.4.0.exe", "1.4.0", exe("again"), 409], ["player-9.0.0.exe", "9.0.0", Buffer.from("not exe"), 422], ["player-9.0.0.txt", "9.0.0", exe("x"), 422], ["player.exe", "", exe("x"), 422], ["big-9.0.0.exe", "9.0.0", Buffer.concat([exe(""), Buffer.alloc(3 * 1024 * 1024)]), 413]] as [string, string, Buffer, number][]) {
-      const status2 = await send(n, v, b).then((r) => r.status, () => 413);
-      assert.equal(status2, status, n);
+    for (const [n, v, b, status] of [["player-setup-1.4.0.exe", "1.4.0", exe("again"), 409], ["player-9.0.0.exe", "9.0.0", Buffer.from("not exe"), 422], ["player-9.0.0.txt", "9.0.0", exe("x"), 422], ["player.exe", "", exe("x"), 422]] as [string, string, Buffer, number][]) {
+      assert.equal((await send(n, v, b)).status, status, n);
     }
     assert.equal((await send("x-1.0.0.exe", "1.0.0", exe("x"), ops, await itemId("weather"))).status, 404);
     assert.equal(stored(), before);
     assert.equal(await release("9.0.0"), undefined);
+  });
+  it("크기 제한은 없고, 서버에 둘 곳이 없을 때만 이유와 함께 거절한다", async () => {
+    const big = Buffer.concat([exe(""), Buffer.alloc(5 * 1024 * 1024)]);
+    const free = t.ctx.storage.freeBytes;
+    const before = stored();
+    t.ctx.storage.freeBytes = async () => 2 * 1024 ** 3 + 1024;
+    const r = await send("big-9.0.0.exe", "9.0.0", big);
+    assert.equal(r.status, 409);
+    assert.match(((await r.json()) as any).error, /서버 디스크가 부족합니다\. 파일은 5\.0 MB인데 지금 받을 수 있는 크기는 1\.0 KB/);
+    assert.equal(stored(), before);
+    t.ctx.storage.freeBytes = free;
+    assert.equal((await send("big-9.1.0.exe", "9.1.0", big)).status, 200);
+    assert.doesNotMatch(await ops.text(`/admin/items/${player}`), /최대/);
   });
   it("공개하면 대표 파일이 버튼으로 나오고, 대표를 바꿀 수 있다", async () => {
     const r = await release("1.4.0");

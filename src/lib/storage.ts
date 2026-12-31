@@ -1,7 +1,7 @@
 // 파일 저장: DATA_DIR/{assets,releases,files,tmp}. 임시 폴더에 다 받은 뒤 이름을 바꿔 넣는다.
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, statfs } from "node:fs/promises";
 import path from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -128,8 +128,13 @@ export function createStorage(dataDir: string) {
       await Promise.all([rm(imagePath(id), { force: true }), rm(ogPath(id), { force: true })]);
     },
 
-    /** 배포 파일을 스트림으로 받아 크기·형식·검증값을 확인하고 저장한다. */
-    async saveRelease(id: string, filename: string, input: Readable, maxBytes: number, expectedSha256 = "") {
+    /** 파일을 둘 디스크에 남은 바이트 */
+    async freeBytes(): Promise<number> {
+      const d = await statfs(dirs.releases);
+      return d.bavail * d.bsize;
+    },
+    /** 배포 파일을 스트림으로 받아 형식·검증값을 확인하고 저장한다. */
+    async saveRelease(id: string, filename: string, input: Readable, expectedSha256 = "") {
       const magic = MAGIC[path.extname(filename).toLowerCase()];
       if (!magic) throw new UploadError(`지원하지 않는 형식입니다. (${RELEASE_EXTENSIONS.join(", ")})`);
       const tmp = path.join(dirs.tmp, id);
@@ -138,7 +143,6 @@ export function createStorage(dataDir: string) {
       const meter = new Transform({
         transform(chunk: Buffer, _enc, cb) {
           size += chunk.length;
-          if (size > maxBytes) return cb(new UploadError("파일이 너무 큽니다.", 413));
           hash.update(chunk);
           cb(null, chunk);
         },
