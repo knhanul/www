@@ -8,6 +8,8 @@ export interface DiskAction {
   auto: boolean;
   /** /tmp 처럼 디스크가 아니라 메모리에 있는 항목 */
   memory: boolean;
+  /** 지우지 않고 NAS 로 옮기는 항목 */
+  moves: boolean;
   size?: number;
   count?: number;
   reclaimable?: number;
@@ -31,6 +33,8 @@ export interface DiskRun {
 }
 export interface DiskStatus {
   disk: { total: number; used: number; free: number; percent: number };
+  /** 메모리가 모자랄 때 디스크를 빌려 쓰는 공간. 보여 주기만 한다 */
+  swap: { total: number; used: number };
   threshold: number;
   autoEnabled: boolean;
   nas: { ok: boolean; free?: number; error?: string };
@@ -42,6 +46,7 @@ export interface DiskPlan {
   id: string;
   action: string;
   title: string;
+  moves: boolean;
   items: { id: string; label: string; detail: string; at: string | null; bytes: number; selected: boolean }[];
   kept: { label: string; reason: string; bytes: number }[];
   notes: string[];
