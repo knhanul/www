@@ -38,6 +38,8 @@ export interface DiskStatus {
   threshold: number;
   autoEnabled: boolean;
   nas: { ok: boolean; free?: number; error?: string };
+  /** 정리 대상은 아니고 보여 주기만 하는 용량 (maps 게시 안 된 지도 등) */
+  info?: { label: string; bytes: number; count: number; note: string }[];
   measuredAt: string;
   actions: DiskAction[];
   running: DiskRun | null;

@@ -40,6 +40,8 @@ describe("디스크 정리 화면", () => {
     assert.match(html, /스왑 [^<]*사용 \(93%\)/);
     for (const title of ["안 쓰는 도구 이미지", "스톡 운영 DB 백업"]) assert.match(html, new RegExp(`<h3>${title}</h3><span class="badge gray">직접 확인`));
     assert.match(html, /직접 선택/);
+    assert.match(html, /<h3>안 쓰는 빌드 저장 공간<\/h3><span class="badge gray">직접 확인/);
+    assert.match(html, /maps 게시 안 된 지도 5개, [^<]* · maps 관리 화면에서 게시·삭제/);
   });
   it("미리보기는 실행하지 않고, 고른 대상만 보낸다", async () => {
     agent.requests.length = 0;

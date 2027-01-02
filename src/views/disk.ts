@@ -16,6 +16,7 @@ function meter(s: DiskStatus): Html {
   return html`<section class="panel disk-meter"><div class="disk-figure"><b>${percent}%</b><span>사용 중</span>${over ? badge(`기준 ${s.threshold}% 넘음`, "red") : badge(`기준 ${s.threshold}% 아래`, "green")}</div>
     <svg class="bar${raw(over ? " over" : "")}" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="디스크 ${percent}% 사용, 알림 기준 ${s.threshold}%"><rect class="track" width="100" height="4"/><rect class="fill" width="${percent}" height="4"/><rect class="mark" x="${s.threshold}" width="0.4" height="4"/></svg>
     <p class="hint">전체 ${fileSize(total)} 중 ${fileSize(used)} 사용, ${fileSize(free)} 남음 · NAS ${s.nas.ok ? `연결됨, ${fileSize(s.nas.free ?? 0)} 남음` : `연결 안 됨 (${s.nas.error ?? ""})`}</p>
+    ${s.info?.map((i) => html`<p class="hint">${i.label} ${i.count}개, ${fileSize(i.bytes)} · ${i.note}</p>`)}
     ${s.swap?.total > 0 && html`<p class="hint">스왑 ${fileSize(s.swap.total)} 중 ${fileSize(s.swap.used)} 사용 (${Math.round((s.swap.used / s.swap.total) * 100)}%) · 메모리가 모자랄 때 쓰는 공간이라 정리 대상이 아닙니다</p>`}</section>`;
 }
 

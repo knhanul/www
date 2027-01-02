@@ -27,6 +27,11 @@ export function sampleDisk(now = Date.now()): Sample {
       kept: [{ label: "sample-proxy:2", reason: "컨테이너가 사용 중", bytes: 52 * MB }],
       notes: ["어떤 컨테이너와 compose 파일도 쓰지 않는 이미지입니다. 직접 고른 것만 지우고 자동 정리에는 넣지 않습니다."],
     },
+    "build-volumes": {
+      items: [item("buildx_buildkit_sample-build0_state", "어느 컨테이너와 빌더도 쓰지 않는 buildx 저장 공간", 3080, 1, false)],
+      kept: [],
+      notes: ["buildx 빌더를 만들고 남은 저장 공간입니다. 직접 고른 것만 지우고 자동 정리에는 넣지 않습니다.", "지우면 그 빌더로 다음에 빌드할 때 처음부터 다시 만들어 느려집니다."],
+    },
     backups: {
       items: [item("/example/backups/pre-a1b2c3d-20261224-144856", "sample-app", 117, 1), item("/example/backups/pre-b2c3d4e-20261223-101013", "sample-app", 78, 2), item("/example/weather/20261220-101013-before", "sample-weather", 12, 5)],
       kept: [{ label: "/example/backups/pre-c3d4e5f-20261225-094143", reason: "서비스마다 최근 5개", bytes: 125 * MB }],
@@ -42,11 +47,12 @@ export function sampleDisk(now = Date.now()): Sample {
     journal: { items: [], kept: [], notes: [] },
   };
   const titles: Record<string, [string, boolean, number]> = {
-    "docker-images": ["Docker 미사용 이미지", false, 18500], "build-cache": ["Docker 빌드 캐시", true, 4100], "tool-images": ["안 쓰는 도구 이미지", false, 3876], backups: ["배포·작업 전 백업", true, 1800], "stock-daily": ["스톡 운영 DB 백업", false, 5300], "old-sources": ["옛 배포 소스", false, 2220], tmp: ["임시 파일", true, 1430], journal: ["시스템 로그", true, 180],
+    "docker-images": ["Docker 미사용 이미지", false, 18500], "build-cache": ["Docker 빌드 캐시", true, 4100], "tool-images": ["안 쓰는 도구 이미지", false, 3876], "build-volumes": ["안 쓰는 빌드 저장 공간", false, 3080], backups: ["배포·작업 전 백업", true, 1800], "stock-daily": ["스톡 운영 DB 백업", false, 5300], "old-sources": ["옛 배포 소스", false, 2220], tmp: ["임시 파일", true, 1430], journal: ["시스템 로그", true, 180],
   };
   return {
     status: {
       disk: { total: 71.6 * 1024 * MB, used: 48.6 * 1024 * MB, free: 23 * 1024 * MB, percent: 68 }, swap: { total: 2048 * MB, used: 1900 * MB }, threshold: 75, autoEnabled: false, nas: { ok: true, free: 858 * 1024 * MB }, measuredAt: iso(now),
+      info: [{ label: "maps 게시 안 된 지도", bytes: 3600 * MB, count: 5, note: "maps 관리 화면에서 게시·삭제" }],
       actions: Object.entries(titles).map(([key, [title, auto, mb]]) => {
         const items = plans[key]!.items;
         return { key, title, auto, memory: key === "tmp", moves: MOVES.has(key), size: mb * MB, count: items.length, reclaimable: items.filter((i) => i.selected).reduce((s, i) => s + i.bytes, 0), notes: plans[key]!.notes };
